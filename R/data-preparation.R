@@ -37,11 +37,13 @@
 #'  \item{\code{"z=x"}}{for z-statistic,}
 #'  \item{\code{"p=x"}}{for p-value.}
 #' }
-#' The input is case insensitive and spaces are ignored. Both \code{"p < x"}
+#' The input is case insensitive and white space is ignored. Both \code{"p < x"}
 #' and \code{"p > x"} retain their direction. A lower bound such as
 #' \code{"p > .05"} counts toward the total number of observations and does
 #' not establish significance. Test statistics can be reported as lower bounds
-#' on their magnitude, e.g., \code{"F(2,23) > 10"}. For equalities, the
+#' on their magnitude, e.g., \code{"F(2,23) > 10"} or \code{"t(30) < -3"}.
+#' Other test-statistic inequalities, such as \code{"z < 2"}, are errors;
+#' report them as p-value bounds instead. For equalities, the
 #' automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 #' p-values with less decimal places than specified in \code{p_precise} or test statistics 
 #' with less decimal places than specified in \code{stat_precise} as censored on an interval 
@@ -85,7 +87,7 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
   }
   
   data <- tolower(data) 
-  data <- gsub(" ", "", data) 
+  data <- gsub("[[:space:]]", "", data)
   
   # deal with chi^2
   data <- gsub("chi2", "c", data)
@@ -93,18 +95,21 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
   
   # extract the values
   # A bare inequality in a p-value column specifies the statistic.
-  bare <- startsWith(data, "<") | startsWith(data, ">")
+  bare <- grepl("^[<>]", data)
   if(any(bare)) data[bare] <- paste0("p", data[bare])
   stat_type <- substr(data, 1, 1)
-  stat_val  <- substr(data, regexpr("[=]|[<]|[>]", data) + 1, nchar(data))
+  # The first operator ends the label, so "p-value < .05" is a less-than p-value.
+  operator_at <- regexpr("[=]|[<]|[>]", data)
+  operator  <- substr(data, operator_at, operator_at)
+  stat_val  <- substr(data, operator_at + 1, nchar(data))
   stat_df1  <- ifelse(stat_type %in% c("t", "f", "c"), substr(data, regexpr("\\(", data) + 1, regexpr("[,]|[\\)]", data) - 1), NA)
   stat_df2  <- ifelse(stat_type == "f",           substr(data, regexpr(",", data) + 1, regexpr("[\\)]", data) - 1), NA)
-  censored  <- grepl("<", data) | grepl(">", data)
+  censored  <- operator %in% c("<", ">")
 
   # A legend defines exact category boundaries, even when printed with few decimals.
   # Only an explicitly graded row supplies a lower bound from the next threshold.
-  p_less <- startsWith(data, "p<")
-  p_greater <- startsWith(data, "p>")
+  p_less <- stat_type == "p" & operator == "<"
+  p_greater <- stat_type == "p" & operator == ">"
   graded_cutoffs <- c(.05, .01, .001)
   graded_bin <- match(suppressWarnings(as.numeric(stat_val)), graded_cutoffs)
   invalid <- which(p_graded & (!p_less | is.na(graded_bin)))
@@ -132,7 +137,27 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
     as.numeric(stat_df2),
     warning = function(w) stop(paste0("The following input could not be decoded: ", paste0("'", data[which(is.na(suppressWarnings(as.numeric(stat_df2))))], "'", collapse = ", "), "."), call. = FALSE)
   )
-  
+  # An empty value or missing or non-positive degrees of freedom would
+  # otherwise produce NA and silently drop the row.
+  valid_df  <- function(df) !is.na(df) & df > 0
+  undecoded <- is.na(stat_val) |
+    (stat_type %in% c("t", "f", "c") & !valid_df(stat_df1)) |
+    (stat_type == "f" & !valid_df(stat_df2))
+  if(any(undecoded))
+    stop(paste0("The following input could not be decoded: ", paste0("'", data[undecoded], "'", collapse = ", "), "."), call. = FALSE)
+
+  # F and chi-square values are non-negative. A test-statistic inequality must
+  # bound the magnitude from below: "z > 2" and "z < -2" both mean |z| > 2.
+  # Upper bounds ("z < 2") and "z > -2" would otherwise be misread as |z| > 2.
+  magnitude_lb <- (operator == ">" & stat_val >= 0) |
+    (stat_type %in% c("t", "z") & operator == "<" & stat_val < 0)
+  unsupported <- which((stat_type %in% c("f", "c") & stat_val < 0) |
+                         (censored & stat_type != "p" & !magnitude_lb))
+  if(length(unsupported))
+    stop("Test-statistic inequalities must bound the magnitude from below (e.g., 'z > 2' or 'z < -2') ",
+         "and F or chi-square values cannot be negative. Report other bounds as p-values (e.g., 'p > .05'). ",
+         "See row(s) ", paste(unsupported, collapse = ", "), ".", call. = FALSE)
+
   # A printed inequality normally states a reporting threshold. Its decimal
   # places imply measurement precision only when rounding is requested by row.
   half_unit <- numeric(length(data))
@@ -214,7 +239,8 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
 # Use the reported value for descriptive counts before widening rounded bounds.
 # A lower bound on p never establishes significance, even when it equals alpha.
 .censored_z_bounds <- function(censored){
-  above <- startsWith(as.character(censored$input), "p>")
+  # Any p-value label whose first operator is ">", e.g., "p>.05" or "pval>.05".
+  above <- grepl("^p[^=<>]*>", as.character(censored$input))
   p_count <- censored$p.rep
   p_count[above] <- 1
   # Saved zcurve_data objects from <= 2.5.0 placed p > x in [0, x] (and

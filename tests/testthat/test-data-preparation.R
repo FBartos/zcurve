@@ -63,6 +63,36 @@ test_that("p > reports count as observed without establishing significance", {
   }
 })
 
+test_that("unsupported or undecodable inputs stop instead of being misread or dropped", {
+  # Lower bounds on the magnitude, including negative t and z, remain supported.
+  bounds <- zcurve_data(c("z > 3", "z < -3", "t(20) < -2.5", "chi2(1) > 9"))$censored
+  expect_equal(bounds$p.lb, rep(0, 4))
+  expect_equal(bounds$p.ub, c(2 * pnorm(-3), 2 * pnorm(-3), 2 * pt(-2.5, 20),
+                              pchisq(9, 1, lower.tail = FALSE)))
+  for(input in c("z < 3", "z > -3", "t(20) < 2.5", "F(1,20) < 10", "chi2(1) < 9",
+                 "F(1,20) > -4", "F(1,20) = -4"))
+    expect_error(zcurve_data(c("z = 2.1", input)), "row.s. 2")
+  for(input in c("t(-5) = 2", "t(0) = 2", "F(2,-1) = 3", "chi2(0) = 3", "t = 2.1", "z = ", "z = nan"))
+    expect_error(zcurve_data(input), "could not be decoded")
+  expect_error(zcurve_data(c("z = 2", NA)), "Unknown test statistic")
+})
+
+test_that("labelled p-values and other white space keep the inequality direction", {
+  input <- c("p-value < .05", "pval > .05", "p\t< .01", "\tp >\t.001")
+  dat <- zcurve_data(input)$censored
+  expect_equal(dat$p.lb, c(0, .05, 0, .001))
+  expect_equal(dat$p.ub, c(.05, 1, .01, 1))
+  expect_equal(zcurve_data(input, rounded = rep(TRUE, 4))$censored$p.lb, c(0, .045, 0, .0005))
+  expect_equal(zcurve_data("p-value < .05", p_graded = TRUE)$censored$p.lb, .01)
+  # A labelled p > .05 counts as observed but never as significant.
+  set.seed(1)
+  z <- abs(rnorm(30, 3))
+  dat <- zcurve_data(c(sprintf("z = %.4f", z), rep("p-value > .05", 5)))
+  fit <- suppressWarnings(zcurve(data = dat, bootstrap = FALSE, control = list(fit_reps = 2L)))
+  expect_equal(fit$N_obs, 35)
+  expect_equal(fit$N_sig, sum(z > qnorm(.975)))
+})
+
 test_that("values in scientific notation are not treated as heavily rounded", {
 
   precise <- zcurve_data("p = 1e-5")

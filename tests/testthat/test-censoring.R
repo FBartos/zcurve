@@ -20,6 +20,18 @@ test_that("graded thresholds match their numeric values across printed formats",
   expect_error(zcurve_data(c("p < 0.05", "p < 0.0501"), p_graded = TRUE), "row.s. 2")
 })
 
+test_that("density fits ignore full-range reports and reject informative censoring", {
+  z <- seq(2, 5, length.out = 300)
+  exact <- zcurve(z, method = "density", bootstrap = FALSE)
+  extra <- zcurve(z, p.lb = c(0, .05), p.ub = c(.05, 1),
+                  method = "density", bootstrap = FALSE)
+  expect_equal(extra$coefficients, exact$coefficients)
+  expect_equal(extra$N_obs, 302)
+  expect_equal(extra$N_sig, 301)
+  expect_error(zcurve(z, p.lb = 0, p.ub = .01, method = "density", bootstrap = FALSE),
+               "Censoring is not available")
+})
+
 test_that("full-range reports affect counts but not the ordinary fit or bootstrap", {
   ctrl <- list(fit_reps = 2L)
   z <- c(seq(2, 5.9, length.out = 30), 6, 8)

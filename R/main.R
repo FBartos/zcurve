@@ -187,12 +187,11 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   prepared <- .prepare_censoring(z, lb, ub, control)
   object$data <- prepared$z
   object$tail_at_b <- prepared$tail_at_b
-  if(method == "density" && nrow(prepared$intervals))
-    stop("Censoring is not available for the density algorithm.")
   # These rows have already contributed to the descriptive counts. Omitting
   # likelihood-one rows also makes exact-only starts and bootstraps invariant.
   object$data_censoring <- prepared$intervals[prepared$informative, , drop = FALSE]
   if(nrow(object$data_censoring)){
+    if(method == "density") stop("Censoring is not available for the density algorithm.")
     if(control$type == 2) stop("Censored EM requires fixed component means.")
     control$type <- 3
   }
@@ -293,8 +292,9 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     ub[keep_width] <- u[keep_width]
   }
   below <- lb < control$a
-  if(any(below))
-    warning(sum(below), " censored results excluded because their lower z bound is below the fitting range.", call. = FALSE)
+  straddles <- below & ub > control$a
+  if(any(straddles))
+    warning(sum(straddles), " censored results excluded because their interval straddles the lower fitting bound.", call. = FALSE)
   high <- lb >= control$b
   # A continuous interval beginning exactly at b is wholly high, whereas an
   # exact z = b is an in-range point. Inf represents known membership only.

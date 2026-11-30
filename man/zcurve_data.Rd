@@ -61,11 +61,13 @@ By default, the function extract the type of test statistic:
 \item{\code{"z=x"}}{for z-statistic,}
 \item{\code{"p=x"}}{for p-value.}
 }
-The input is case insensitive and spaces are ignored. Both \code{"p < x"}
+The input is case insensitive and white space is ignored. Both \code{"p < x"}
 and \code{"p > x"} retain their direction. A lower bound such as
 \code{"p > .05"} counts toward the total number of observations and does
 not establish significance. Test statistics can be reported as lower bounds
-on their magnitude, e.g., \code{"F(2,23) > 10"}. For equalities, the
+on their magnitude, e.g., \code{"F(2,23) > 10"} or \code{"t(30) < -3"}.
+Other test-statistic inequalities, such as \code{"z < 2"}, are errors;
+report them as p-value bounds instead. For equalities, the
 automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 p-values with less decimal places than specified in \code{p_precise} or test statistics
 with less decimal places than specified in \code{stat_precise} as censored on an interval
