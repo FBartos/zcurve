@@ -4,7 +4,14 @@
 \alias{zcurve_data}
 \title{Prepare data for z-curve}
 \usage{
-zcurve_data(data, id = NULL, rounded = TRUE, stat_precise = 2, p_precise = 3)
+zcurve_data(
+  data,
+  id = NULL,
+  rounded = TRUE,
+  stat_precise = 2,
+  p_precise = 3,
+  p_graded = FALSE
+)
 }
 \arguments{
 \item{data}{a vector strings containing the test statistics.}
@@ -12,17 +19,24 @@ zcurve_data(data, id = NULL, rounded = TRUE, stat_precise = 2, p_precise = 3)
 \item{id}{a vector identifying observations from the same cluster.}
 
 \item{rounded}{an optional argument specifying whether de-rounding should be applied.
-Defaults to \code{FALSE} to treat all input as exact values or a numeric
-vector with values specifying precision of the input. The other option,
-\code{FALSE}, automatically extracts the number of decimals from input
+Defaults to \code{TRUE}, which automatically extracts the number of decimals from input
 and treats the input as censored if it does not surpass the \code{stat_precise} and
-the \code{p_precise} thresholds.}
+the \code{p_precise} thresholds.
+Use \code{FALSE} to disable de-rounding or a numeric vector to specify precision.
+A reported less-than p-value inequality uses its stated cutoff regardless of rounding.}
 
 \item{stat_precise}{an integer specifying the numerical precision of
 \code{"z", "t", "f"} statistics treated as exact values.}
 
 \item{p_precise}{an integer specifying the numerical precision of
 p-values treated as exact values.}
+
+\item{p_graded}{A logical scalar or one logical value per input row. By default
+\code{"p < .05"} means any p below .05. Set \code{TRUE} only for rows
+from a source reporting the strongest applicable cutoff among .05, .01, and
+.001. Their intervals are [.01, .05), [.001, .01), and [0, .001).
+Graded rows require a less-than p-value inequality at one of these three cutoffs.
+The leading p is optional, e.g., \code{"<.05"} and \code{"p < .05"} are equivalent.}
 }
 \value{
 An object of type \code{"zcurve_data"}.
@@ -59,6 +73,7 @@ data <- c("z = 2.1", "t(34) = 2.21", "p < 0.03", "F(2,23) > 10", "p = 0.003")
 
 # Obtain the z-curve data object
 data <- zcurve_data(data)
+zcurve_data(c("p < .05", "p < .05", "p < .01"), p_graded = c(FALSE, TRUE, TRUE))
 
 # inspect the resulting object
 data

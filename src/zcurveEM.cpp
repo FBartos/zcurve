@@ -143,25 +143,6 @@ NumericMatrix compute_u_log_lik(NumericVector x, NumericVector mu, NumericVector
   }
   return ll;
 }
-NumericMatrix compute_u_log_lik_c(NumericVector x, NumericVector lb, NumericVector ub, NumericVector mu, NumericVector sigma, double a, double b){
-  
-  NumericMatrix ll_o(mu.size(), x.size());
-  NumericMatrix ll_c(mu.size(), lb.size());
-  
-  for(int k = 0; k < mu.size(); k++){
-    ll_o(k,_) = zdist_lpdf(x,mu[k],sigma[k],a,b);
-  }
-  
-  for(int k = 0; k < mu.size(); k++){
-    for(int i = 0; i < lb.size(); i++){
-      ll_c(k,i) = zdist_cens_lpdf(lb[i],ub[i],mu[k],sigma[k],a,b);  
-    }
-  }
-  
-  NumericMatrix ll = transpose(cbind(ll_o, ll_c));
-  
-  return ll;
-}
 NumericMatrix weight_u_log_lik(NumericMatrix ull, NumericVector theta){
   NumericMatrix ll(ull.nrow(), ull.ncol());
 
@@ -219,15 +200,6 @@ NumericVector update_theta(NumericMatrix p){
   }
   return(new_theta);
 }
-// weighted version: each row (observation) of p counts with its weight w
-NumericVector update_theta_w(NumericMatrix p, NumericVector w){
-  NumericVector new_theta (p.ncol());
-
-  for(int k = 0; k < p.ncol(); k++){
-    new_theta[k] = sum(p(_,k) * w) / sum(w);
-  }
-  return(new_theta);
-}
 NumericVector bound_mu(NumericVector mu, double lower, double upper){
   NumericVector new_mu = ifelse(mu < lower, lower, mu);
   new_mu = ifelse(mu > upper, upper, mu);
@@ -244,15 +216,9 @@ NumericVector update_mu(NumericMatrix p, NumericVector x, NumericVector mu, Nume
 }
 NumericVector select_x(NumericVector x, double a, double b){
   LogicalVector x_true1 = x > a;
-  LogicalVector x_true2 = x < b;
+  LogicalVector x_true2 = x <= b;
   NumericVector x_new  = x[x_true1 & x_true2];
   return x_new;
-}
-NumericVector select_x_w(NumericVector x, NumericVector x_w, double a, double b){
-  LogicalVector x_true1 = x > a;
-  LogicalVector x_true2 = x < b;
-  NumericVector x_w_new  = x_w[x_true1 & x_true2];
-  return x_w_new;
 }
 double get_prop_high(NumericVector x, double a, double b){
   
@@ -265,36 +231,27 @@ double get_prop_high(NumericVector x, double a, double b){
   double prop_high = (1.0 * x_high.length()) / (1.0 * x_sig.length());
   return prop_high;
 }
-double get_prop_high_cens(NumericVector x, double a, double b, int n_censored){
-  
-  LogicalVector x_sig_true = x > a;
-  NumericVector x_sig      = x[x_sig_true];
-  
-  LogicalVector x_high_true = x > b;
-  NumericVector x_high      = x[x_high_true];
-  
-  double prop_high = (1.0 * x_high.length()) / (1.0 * (x_sig.length() + n_censored));
-  return prop_high;
+// With point data tail membership is observed. Its maximized binomial
+// log-likelihood is constant in theta, so only the reported objective needs it.
+double exact_tail_loglik(double h, int n_low){
+  if (h == 0 || h == 1) return 0;
+  return n_low * (std::log1p(-h) + h / (1 - h) * std::log(h));
 }
-double get_prop_high_cens_w(NumericVector x, NumericVector x_w, double a, double b, double n_censored){
-  
-  LogicalVector x_sig_true = x > a;
-  NumericVector x_w_sig    = x_w[x_sig_true];
-  
-  LogicalVector x_high_true = x > b;
-  NumericVector x_w_high    = x_w[x_high_true];
-  
-  double prop_high = (1.0 * sum(x_w_high)) / (1.0 * (sum(x_w_sig) + n_censored));
-  return prop_high;
+// A resample can contain only high results, or no informative results at all.
+// In the first case h = 1 and the conditional weights drop out of ERR/EDR.
+// In the second, NA marks an undefined draw for the bootstrap caller.
+List empty_low_fit(NumericVector mu, NumericVector sigma, NumericVector theta, double h){
+  return List::create(_["iter"] = 0, _["Q"] = (h == 1 ? 0.0 : NA_REAL),
+                      _["mu"] = mu, _["weights"] = theta, _["sigma"] = sigma,
+                      _["prop_high"] = (h == 1 ? 1.0 : NA_REAL));
 }
-
-
 // [[Rcpp::export(.zcurve_EM_fit_RCpp)]]
 List zcurve_EM_fit_RCpp(NumericVector x, int type, NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b, double sig_level,
                  int max_iter, double criterion) {
 
   double prop_high = get_prop_high(x, a, b);
   x = select_x(x,a,b);
+  if (!x.size()) return empty_low_fit(mu, sigma, theta, prop_high);
   
   
   NumericMatrix log_lik (x.size(), mu.size());
@@ -333,7 +290,7 @@ List zcurve_EM_fit_RCpp(NumericVector x, int type, NumericVector mu, NumericVect
 
   List ret;
   ret["iter"]      = i;
-  ret["Q"]         = Q[i];
+  ret["Q"]         = Q[i] + exact_tail_loglik(prop_high, x.size());
   ret["mu"]        = mu;
   ret["weights"]   = theta;
   ret["sigma"]     = sigma;
@@ -347,6 +304,7 @@ List zcurve_EM_fit_fast_RCpp(NumericVector x, NumericVector mu, NumericVector si
 
   double prop_high = get_prop_high(x, a, b);
   x = select_x(x,a,b);
+  if (!x.size()) return empty_low_fit(mu, sigma, theta, prop_high);
   
   NumericMatrix log_lik (x.size(), mu.size());
   NumericMatrix lik (x.size(), mu.size());
@@ -383,7 +341,7 @@ List zcurve_EM_fit_fast_RCpp(NumericVector x, NumericVector mu, NumericVector si
 
   List ret;
   ret["iter"]      = i;
-  ret["Q"]         = Q[i];
+  ret["Q"]         = Q[i] + exact_tail_loglik(prop_high, x.size());
   ret["mu"]        = mu;
   ret["weights"]   = theta;
   ret["sigma"]     = sigma;
@@ -391,116 +349,170 @@ List zcurve_EM_fit_fast_RCpp(NumericVector x, NumericVector mu, NumericVector si
 
   return ret;
 }
+// Log-likelihood on the simplex. At its maximum, every component score
+// is at most the total observation weight (equality for positive masses).
+double mixture_loglik(const NumericMatrix& density, const NumericVector& weight,
+                      int n, const NumericVector& mass, NumericVector score) {
+  std::fill(score.begin(), score.end(), 0.0);
+  double Q = 0;
+  for (int i = 0; i < n; ++i) {
+    double prob = 0;
+    for (int k = 0; k < mass.size(); ++k) prob += density(k,i) * mass[k];
+    if (!(prob > 0)) return R_NegInf;
+    Q += weight[i] * std::log(prob);
+    if (score.size()) {
+      const double scale = weight[i] / prob;
+      for (int k = 0; k < mass.size(); ++k) score[k] += scale * density(k,i);
+    }
+  }
+  return Q;
+}
+
+// Squared EM extrapolation (Varadhan & Roland, 2008, doi:10.1111/j.1467-9469.2007.00585.x).
+// Coarse star bins can leave EDR sensitive along a nearly flat likelihood.
+// Try extrapolating two ordinary EM steps. Backtrack toward the second step
+// until the proposal stays on the simplex and does at least as well as EM.
+NumericVector extrapolate_em(const NumericVector& start, const NumericVector& first,
+                             const NumericVector& second, const NumericMatrix& density,
+                             const NumericVector& weight, int n) {
+  NumericVector delta = first - start;
+  NumericVector curvature = second - first - delta;
+  double norm2 = sum(curvature * curvature);
+  if (norm2 == 0) return second;
+  double step = std::sqrt(sum(delta * delta) / norm2);
+  if (!std::isfinite(step) || step <= 1) return second;
+  NumericVector no_score(0);
+  double baseline = mixture_loglik(density, weight, n, second, no_score);
+  while (step > 1.01) {
+    NumericVector trial = start + (2 * step) * delta + (step * step) * curvature;
+    bool feasible = true;
+    for (int k = 0; k < trial.size(); ++k)
+      if (trial[k] < 0 || (trial[k] == 0 && second[k] > 0)) feasible = false;
+    if (feasible) {
+      trial = trial / sum(trial);
+      if (mixture_loglik(density, weight, n, trial, no_score) >= baseline) return trial;
+    }
+    step = (step + 1) / 2;
+  }
+  return second;
+}
+// Issue #43: fit K in-range masses and the mass above b on one simplex.
+// All starts and resamples, including clustered fits, use this same likelihood.
+// Split a bounded crossing only after resampling the original observation.
+List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericVector ub,
+                  NumericVector b_w, NumericVector mu, NumericVector sigma, NumericVector theta,
+                  double a, double b, int max_iter, double criterion) {
+  const int K = mu.size();
+  // Each column is one report, plus one aggregate column for known high mass.
+  NumericMatrix density(K + 1, x.size() + lb.size() + 1);
+  NumericVector weight(density.ncol());
+  int n = 0;
+  double high = 0, ambiguous = 0;
+
+  NumericVector in_range = select_x(x, a, b);
+  NumericMatrix exact = compute_u_log_lik(in_range, mu, sigma, a, b);
+  for (int i = 0; i < x.size(); ++i) {
+    if (x[i] > b) {
+      high += x_w[i];
+    } else if (x[i] > a) {
+      for (int k = 0; k < K; ++k)
+        density(k,n) = std::exp(exact(n,k));
+      weight[n++] = x_w[i];
+    }
+  }
+
+  for (int i = 0; i < lb.size(); ++i) {
+    if (lb[i] >= b) {
+      high += b_w[i];
+      continue;
+    }
+    if (std::isinf(ub[i]) && lb[i] == a)
+      continue; // P(Z >= a | selected) = 1 for every set of weights.
+    const bool open = std::isinf(ub[i]) && std::isfinite(b);
+
+    double low_weight = b_w[i];
+    if (open) {
+      // The interval contains ALL of the high class. Its posterior share is
+      // updated by EM along with the K finite-range responsibilities.
+      density(K,n) = 1;
+      ambiguous += b_w[i];
+    } else if (ub[i] > b) {
+      // A finite crossing contains only part of the unmodelled tail. Use a
+      // locally uniform density on the reported z interval as an approximation:
+      // symmetric rounding at b contributes half a report on either side.
+      low_weight *= (b - lb[i]) / (ub[i] - lb[i]);
+      high += b_w[i] - low_weight;
+    }
+    for (int k = 0; k < K; ++k)
+      density(k,n) = std::exp(zdist_cens_lpdf(lb[i], std::min(b,ub[i]), mu[k], sigma[k], a, b));
+    weight[n++] = low_weight;
+  }
+  if (high > 0) {
+    density(K,n) = 1;
+    weight[n++] = high;
+  }
+  const double total = sum(weight);
+  if (total == 0) return empty_low_fit(mu, sigma, theta, NA_REAL);
+  if (high == total) return empty_low_fit(mu, sigma, theta, 1);
+
+  // Start inside the simplex when there is unresolved tail membership, even
+  // if no exact result exceeds b. EM cannot revive a component started at zero.
+  double h = (high + 0.5 * ambiguous) / total;
+  NumericVector mass(K + 1);
+  for (int k = 0; k < K; ++k)
+    mass[k] = (1 - h) * (ambiguous > 0 ? std::max(theta[k], 1e-12) : theta[k]);
+  mass[K] = h;
+  mass = mass / sum(mass);
+
+  double Q = 0, previous = R_NegInf;
+  int iter = 0;
+  NumericVector score(K + 1), start;
+  for (;;) {
+    Q = mixture_loglik(density, weight, n, mass, score);
+    if (!std::isfinite(Q))
+      stop("Zero likelihood for an informative report; check interval widths and component settings.");
+    // By concavity, max(score) - total bounds the remaining possible gain in
+    // log-likelihood. Small successive changes on their own can miss a flat ridge.
+    if (iter == max_iter || (iter > 0 && std::abs(Q - previous) < criterion &&
+                             (ambiguous == 0 || max(score) - total <= criterion)))
+      break;
+    previous = Q;
+    NumericVector next = mass * (score / total);
+    next = next / sum(next);
+    if (ambiguous > 0) {
+      if (iter % 2 == 0) start = clone(mass);
+      else next = extrapolate_em(start, mass, next, density, weight, n);
+    }
+    mass = next;
+    ++iter;
+  }
+
+  // Existing estimate and plot methods take weights conditional on Z <= b.
+  NumericVector conditional = clone(theta);
+  double low_mass = 0;
+  for (int k = 0; k < K; ++k) low_mass += mass[k];
+  if (low_mass > 0)
+    for (int k = 0; k < K; ++k) conditional[k] = mass[k] / low_mass;
+  return List::create(_["iter"] = iter, _["Q"] = Q, _["mu"] = mu,
+                      _["weights"] = conditional, _["sigma"] = sigma,
+                      _["prop_high"] = mass[K] / (low_mass + mass[K]));
+}
+
 // [[Rcpp::export(.zcurve_EMc_fit_fast_RCpp)]]
 List zcurve_EMc_fit_fast_RCpp(NumericVector x, NumericVector lb, NumericVector ub,
                               NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b, double sig_level,
-                             int max_iter, double criterion) {
-  
-  double prop_high = get_prop_high_cens(x, a, b, lb.size());
-  x = select_x(x,a,b);
-  
-  NumericMatrix log_lik (x.size(), mu.size());
-  NumericMatrix lik (x.size(), mu.size());
-  NumericVector l_row_sum (mu.size());
-  NumericMatrix p (x.size(), mu.size());
-  NumericVector Q (max_iter+1);
-  
-  int i= 0;
-
-  NumericMatrix u_log_lik =  compute_u_log_lik_c(x, lb, ub, mu, sigma, a, b);
-
-  // likelihood at the starting values
-  log_lik   = weight_u_log_lik(u_log_lik, theta);
-  lik       = exp_matrix(log_lik);
-  l_row_sum = compute_l_row_sum(lik);
-  Q[i]      = sum(log(l_row_sum));
-
-  do{
-    // E-step
-    p         = compute_p(lik,l_row_sum);
-
-    // M-step
-    theta = update_theta(p);
-
-    // likelihood at the updated weights
-    log_lik   = weight_u_log_lik(u_log_lik, theta);
-    lik       = exp_matrix(log_lik);
-    l_row_sum = compute_l_row_sum(lik);
-
-    Q[i+1] = sum(log(l_row_sum));
-    ++i;
-    
-  } while ((fabs(Q[i]-Q[i-1]) >= criterion) && (i < max_iter));
-  
-  List ret;
-  ret["iter"]      = i;
-  ret["Q"]         = Q[i];
-  ret["mu"]        = mu;
-  ret["weights"]   = theta;
-  ret["sigma"]     = sigma;
-  ret["prop_high"] = prop_high;
-  
-  return ret;
+                              int max_iter, double criterion) {
+  return fit_censored(x, NumericVector(x.size(), 1.0), lb, ub, NumericVector(lb.size(), 1.0),
+                      mu, sigma, theta, a, b, max_iter, criterion);
 }
+
 // [[Rcpp::export(.zcurve_EMc_fit_fast_w_RCpp)]]
 List zcurve_EMc_fit_fast_w_RCpp(NumericVector x, NumericVector x_w, NumericVector lb, NumericVector ub, NumericVector b_w,
-                              NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b, double sig_level,
-                              int max_iter, double criterion) {
-  
-  double prop_high =  get_prop_high_cens_w(x, x_w, a, b, sum(b_w));
-  x_w = select_x_w(x,x_w,a,b);
-  x   = select_x(x,a,b);
-  
-  NumericMatrix log_lik (x.size(), mu.size());
-  NumericMatrix lik (x.size(), mu.size());
-  NumericVector l_row_sum (mu.size());
-  NumericMatrix p (x.size(), mu.size());
-  NumericVector Q (max_iter+1);
-  
-  int i= 0;
-
-  // weights in the same row order as u_log_lik: observed z-scores, then censored ones
-  NumericVector w (x.size() + lb.size());
-  for(int j = 0; j < x.size(); j++)  w[j]            = x_w[j];
-  for(int j = 0; j < lb.size(); j++) w[x.size() + j] = b_w[j];
-
-  // the weights scale each observation's contribution to the log-likelihood,
-  // so the component densities themselves stay unweighted
-  NumericMatrix u_log_lik =  compute_u_log_lik_c(x, lb, ub, mu, sigma, a, b);
-
-  // likelihood at the starting values
-  log_lik   = weight_u_log_lik(u_log_lik, theta);
-  lik       = exp_matrix(log_lik);
-  l_row_sum = compute_l_row_sum(lik);
-  Q[i]      = sum(w * log(l_row_sum));
-
-  do{
-    // E-step
-    p         = compute_p(lik,l_row_sum);
-
-    // M-step
-    theta = update_theta_w(p, w);
-
-    // likelihood at the updated weights
-    log_lik   = weight_u_log_lik(u_log_lik, theta);
-    lik       = exp_matrix(log_lik);
-    l_row_sum = compute_l_row_sum(lik);
-
-    Q[i+1] = sum(w * log(l_row_sum));
-    ++i;
-    
-  } while ((fabs(Q[i]-Q[i-1]) >= criterion) && (i < max_iter));
-  
-  List ret;
-  ret["iter"]      = i;
-  ret["Q"]         = Q[i];
-  ret["mu"]        = mu;
-  ret["weights"]   = theta;
-  ret["sigma"]     = sigma;
-  ret["prop_high"] = prop_high;
-  
-  return ret;
+                                NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b, double sig_level,
+                                int max_iter, double criterion) {
+  return fit_censored(x, x_w, lb, ub, b_w, mu, sigma, theta, a, b, max_iter, criterion);
 }
+
 // [[Rcpp::export(.zcurve_EM_start_RCpp)]]
 List zcurve_EM_start_RCpp(NumericVector x, int type, int K,
                    NumericVector mu, NumericVector sigma,NumericVector mu_alpha, double mu_max,

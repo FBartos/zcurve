@@ -23,5 +23,11 @@ Authors:
   \item Ulrich Schimmack \email{ulrich.schimmack@utoronto.ca}
 }
 
+Other contributors:
+\itemize{
+  \item Shaheed Azaad [contributor]
+  \item Lukas Wallrich (Identified bias from censoring at the upper fitting bound and proposed estimating the upper-tail probability jointly.) [contributor]
+}
+
 }
 \keyword{internal}

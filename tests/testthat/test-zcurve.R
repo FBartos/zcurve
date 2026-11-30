@@ -33,8 +33,8 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "EDR    0.391 0.070 0.701"                                                                ,
       ""                                                                                        ,
       "Model converged in 26 + 783 iterations"                                                  ,
-      "Fitted using 73 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "Q = -60.61, 95% CI[-72.24, -46.24]"       
+      "Fitted using 85 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
+      "Q = -95.22, 95% CI[-105.71, -79.58]"
     ))
     
   # additional summary
@@ -54,8 +54,8 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "Missing N          128    31   1120"                                                     ,
       ""                                                                                        ,
       "Model converged in 26 + 783 iterations"                                                  ,
-      "Fitted using 73 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "Q = -60.61, 95% CI[-72.24, -46.24]"       
+      "Fitted using 85 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
+      "Q = -95.22, 95% CI[-105.71, -79.58]"
     ))
   
   # plot
@@ -130,12 +130,13 @@ test_that("z-curve EM censoring works", {
       "model: EM via EM"                                                                           ,
       ""                                                                                           ,
       "    Estimate  l.CI  u.CI"                                                                   ,
-      "ERR    0.961 0.910 1.000"                                                                   ,
-      "EDR    0.957 0.884 1.000"                                                                   ,
+      "ERR    0.962 0.911 1.000"                                                                   ,
+      "EDR    0.958 0.886 1.000"                                                                   ,
       ""                                                                                           ,
-      "Model converged in 69 + 223 iterations"                                                     ,
-      "Fitted using 165 z-values. 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
-      "Q = -319.22, 95% CI[-346.77, -288.55]"
+      "Model converged in 67 + 300 iterations"                                                     ,
+      "Fitted using 200 z-values. 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
+      "7 finite censoring interval(s) split across the upper fitting bound.",
+      "Q = -406.57, 95% CI[-426.62, -385.03]"
     ))
   
   # plot
@@ -155,12 +156,13 @@ test_that("z-curve EM censoring works", {
       "model: EM via EM"                                                                         ,
       ""                                                                                         ,
       "    Estimate  l.CI  u.CI"                                                                 ,
-      "ERR    0.968 0.908 1.000"                                                                 ,
-      "EDR    0.965 0.879 1.000"                                                                 ,
+      "ERR    0.972 0.913 1.000"                                                                 ,
+      "EDR    0.969 0.886 1.000"                                                                 ,
       ""                                                                                         ,
-      "Model converged in 84 + 89 iterations"                                                    ,
-      "Fitted using 82 -values. 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
-      "Q = -205.22, 95% CI[-228.49, -179.08]"  
+      "Model converged in 26 + 771 iterations"                                                    ,
+      "Fitted using 100 -values. 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
+      "7 finite censoring interval(s) split across the upper fitting bound.",
+      "Q = -246.77, 95% CI[-263.73, -226.42]"
     ))
   
   # plot

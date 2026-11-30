@@ -10,11 +10,17 @@
 #' @param data a vector strings containing the test statistics.
 #' @param id a vector identifying observations from the same cluster.
 #' @param rounded an optional argument specifying whether de-rounding should be applied. 
-#' Defaults to \code{FALSE} to treat all input as exact values or a numeric 
-#' vector with values specifying precision of the input. The other option, 
-#' \code{FALSE}, automatically extracts the number of decimals from input 
+#' Defaults to \code{TRUE}, which automatically extracts the number of decimals from input
 #' and treats the input as censored if it does not surpass the \code{stat_precise} and 
 #' the \code{p_precise} thresholds.
+#' Use \code{FALSE} to disable de-rounding or a numeric vector to specify precision.
+#' A reported less-than p-value inequality uses its stated cutoff regardless of rounding.
+#' @param p_graded A logical scalar or one logical value per input row. By default
+#' \code{"p < .05"} means any p below .05. Set \code{TRUE} only for rows
+#' from a source reporting the strongest applicable cutoff among .05, .01, and
+#' .001. Their intervals are [.01, .05), [.001, .01), and [0, .001).
+#' Graded rows require a less-than p-value inequality at one of these three cutoffs.
+#' The leading p is optional, e.g., \code{"<.05"} and \code{"p < .05"} are equivalent.
 #' @param stat_precise an integer specifying the numerical precision of 
 #' \code{"z", "t", "f"} statistics treated as exact values.
 #' @param p_precise an integer specifying the numerical precision of 
@@ -47,15 +53,21 @@
 #'
 #' # Obtain the z-curve data object
 #' data <- zcurve_data(data)
+#' zcurve_data(c("p < .05", "p < .05", "p < .01"), p_graded = c(FALSE, TRUE, TRUE))
 #' 
 #' # inspect the resulting object
 #' data
 #' @seealso [zcurve()], [print.zcurve_data()], [head.zcurve_data()]
-zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_precise = 3){
+zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_precise = 3, p_graded = FALSE){
   
   if(!is.character(data)){
     stop("'data' must be a character vector")
   }
+  if(!is.logical(p_graded) || !is.null(dim(p_graded)) || anyNA(p_graded) ||
+     !length(p_graded) %in% c(1L, length(data))){
+    stop("p_graded must be TRUE or FALSE, once or once per input row.", call. = FALSE)
+  }
+  p_graded <- rep_len(p_graded, length(data))
   
   if(is.null(id)){
     id <- 1:length(data)
@@ -73,11 +85,25 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_pre
   data <- gsub("chi",  "c", data)
   
   # extract the values
+  # A bare less-than inequality in a p-value column specifies the statistic.
+  bare <- startsWith(data, "<")
+  if(any(bare)) data[bare] <- paste0("p", data[bare])
   stat_type <- substr(data, 1, 1)
   stat_val  <- substr(data, regexpr("[=]|[<]|[>]", data) + 1, nchar(data))
   stat_df1  <- ifelse(stat_type %in% c("t", "f", "c"), substr(data, regexpr("\\(", data) + 1, regexpr("[,]|[\\)]", data) - 1), NA)
   stat_df2  <- ifelse(stat_type == "f",           substr(data, regexpr(",", data) + 1, regexpr("[\\)]", data) - 1), NA)
   censored  <- grepl("<", data) | grepl(">", data)
+
+  # A legend defines exact category boundaries, even when printed with few decimals.
+  # Only an explicitly graded row supplies a lower bound from the next threshold.
+  p_less <- grepl("^p<[.]?[0-9]", data)
+  graded_cutoffs <- c(.05, .01, .001)
+  graded_bin <- match(suppressWarnings(as.numeric(stat_val)), graded_cutoffs)
+  invalid <- which(p_graded & (!p_less | is.na(graded_bin)))
+  if(length(invalid)){
+    stop("p_graded requires p < .05, p < .01, or p < .001 at row(s) ",
+         paste(invalid, collapse = ", "), ".", call. = FALSE)
+  }
 
   # check the input
   if(any(!stat_type %in% c("t", "z", "p", "f", "c")))
@@ -126,7 +152,10 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_pre
   
   # compute and allocate the p-values accordingly
   for(i in seq_along(data)){
-    if(rounded[i] == -1 && !censored[i]){
+    if(p_less[i]){
+      p_vals.rep[i] <- p_vals.ub[i] <- stat_val[i]
+      p_vals.lb[i] <- if(p_graded[i]) c(.01, .001, 0)[graded_bin[i]] else 0
+    }else if(rounded[i] == -1 && !censored[i]){
       # precise non-censored values
       p_vals[i] <- tryCatch(
         switch(

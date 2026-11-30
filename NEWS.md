@@ -1,4 +1,12 @@
+## version 2.6.0
+
+- Corrects EM tail estimation for censored results, including clustered fits and bootstraps. Open intervals can include results above the fitting range, and significance-only reports count toward descriptive totals. Finite intervals crossing the upper cutoff use a fractional split on the z scale. Lukas Wallrich identified the bias and proposed estimating the upper-tail probability jointly with the mixture weights ([#43](https://github.com/FBartos/zcurve/issues/43)).
+- Adds scalar or row-wise `p_graded` to `zcurve_data()` for sources that report the strongest of three p-value cutoffs. Reports written as `p < x` now use the stated cutoff without decimal de-rounding.
+- The reported EM log-likelihood (Q) now includes the above-cutoff probability, including for exact-only fits. The fitted sample count includes known high results and excludes reports covering the entire selected range.
+- Includes `NEWS.md` in the source package so CRAN can display the release history ([#42](https://github.com/FBartos/zcurve/pull/42)).
+
 ## version 2.5.0
+
 - Fixes the weighted EM algorithm in `zcurve_clustered(method = "w")`, which down-weighted the component densities instead of the observations and overestimated ERR and EDR. Its bootstrap now resamples articles instead of individual test statistics. Contributed by Shaheed Azaad (#33, #37).
 - Uses a cluster bootstrap in `zcurve_clustered(method = "b")`, so the confidence intervals include the between-article sampling variation. Contributed by Shaheed Azaad (#36, #38).
 - Fixes the EM algorithm reporting the log-likelihood of the previous iteration, which affected the convergence check, the choice of starting values, and the reported fit, and fixes the normalizing constant of the truncated normal used when the component means are estimated. Identified by Richard D. Morey (#30, #31, #32, #40).
