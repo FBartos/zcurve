@@ -8,9 +8,9 @@ zcurve_data(
   data,
   id = NULL,
   rounded = TRUE,
+  p_graded = FALSE,
   stat_precise = 2,
-  p_precise = 3,
-  p_graded = FALSE
+  p_precise = 3
 )
 }
 \arguments{
@@ -27,18 +27,19 @@ integer per row giving its number of decimal places. For a single
 inequality, use a number (e.g., \code{rounded = 2}) to opt in.
 Graded p-value cutoffs always use the exact legend boundaries.}
 
-\item{stat_precise}{an integer specifying the numerical precision of
-\code{"z", "t", "f"} statistics treated as exact values.}
-
-\item{p_precise}{an integer specifying the numerical precision of
-p-values treated as exact values.}
-
 \item{p_graded}{A logical scalar or one logical value per input row. By default
 \code{"p < .05"} means any p below .05. Set \code{TRUE} only for rows
 from a source reporting the strongest applicable cutoff among .05, .01, and
 .001. Their intervals are [.01, .05), [.001, .01), and [0, .001).
 Graded rows require a less-than p-value inequality at one of these three cutoffs.
-The leading p is optional, e.g., \code{"<.05"} and \code{"p < .05"} are equivalent.}
+Cutoffs are matched numerically, so \code{"p < .05"}, \code{"p < 0.050"}
+and \code{"<5e-2"} specify the same interval.}
+
+\item{stat_precise}{an integer specifying the numerical precision of
+\code{"z", "t", "f"} statistics treated as exact values.}
+
+\item{p_precise}{an integer specifying the numerical precision of
+p-values treated as exact values.}
 }
 \value{
 An object of type \code{"zcurve_data"}.

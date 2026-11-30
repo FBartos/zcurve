@@ -12,6 +12,14 @@ test_that("p_graded follows each reporting convention even within one article", 
     expect_error(zcurve_data("p < .05", p_graded = invalid), "p_graded")
 })
 
+test_that("graded thresholds match their numeric values across printed formats", {
+  input <- c("p < .05", "p < 0.05", "P<0.0500", "<5e-2", "p < 0.010", "p < 1E-3")
+  rows <- zcurve_data(input, NULL, TRUE, TRUE)$censored
+  expect_equal(rows$p.lb, c(rep(.01, 4), .001, 0))
+  expect_equal(rows$p.ub, c(rep(.05, 4), .01, .001))
+  expect_error(zcurve_data(c("p < 0.05", "p < 0.0501"), p_graded = TRUE), "row.s. 2")
+})
+
 test_that("full-range reports affect counts but not the ordinary fit or bootstrap", {
   ctrl <- list(fit_reps = 2L)
   z <- c(seq(2, 5.9, length.out = 30), 6, 8)

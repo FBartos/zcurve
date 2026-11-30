@@ -22,7 +22,8 @@
 #' from a source reporting the strongest applicable cutoff among .05, .01, and
 #' .001. Their intervals are [.01, .05), [.001, .01), and [0, .001).
 #' Graded rows require a less-than p-value inequality at one of these three cutoffs.
-#' The leading p is optional, e.g., \code{"<.05"} and \code{"p < .05"} are equivalent.
+#' Cutoffs are matched numerically, so \code{"p < .05"}, \code{"p < 0.050"}
+#' and \code{"<5e-2"} specify the same interval.
 #' @param stat_precise an integer specifying the numerical precision of 
 #' \code{"z", "t", "f"} statistics treated as exact values.
 #' @param p_precise an integer specifying the numerical precision of 
@@ -64,7 +65,7 @@
 #' # inspect the resulting object
 #' data
 #' @seealso [zcurve()], [print.zcurve_data()], [head.zcurve_data()]
-zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_precise = 3, p_graded = FALSE){
+zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_precise = 2, p_precise = 3){
   
   if(!is.character(data)){
     stop("'data' must be a character vector")
