@@ -42,8 +42,14 @@
 #' \code{"p > .05"} counts toward the total number of observations and does
 #' not establish significance. Test statistics can be reported as lower bounds
 #' on their magnitude, e.g., \code{"F(2,23) > 10"} or \code{"t(30) < -3"}.
-#' Other test-statistic inequalities, such as \code{"z < 2"}, are errors;
-#' report them as p-value bounds instead. For equalities, the
+#' An upper bound on a non-negative F or chi-square statistic, e.g.,
+#' \code{"F(2,23) < 3"}, is a lower bound on p and is treated like
+#' \code{"p > x"}. With row-wise rounding it uses the largest statistic the
+#' rounded cutoff could represent. A signed inequality such as \code{"z < 2"}
+#' leaves the magnitude unknown and raises an error. Fits check older saved
+#' inputs for these ambiguous reports and restore lower p bounds when the
+#' stored statistic or p-value cutoff determines them.
+#' For equalities, the
 #' automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 #' p-values with less decimal places than specified in \code{p_precise} or test statistics 
 #' with less decimal places than specified in \code{stat_precise} as censored on an interval 
@@ -97,13 +103,12 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
   # A bare inequality in a p-value column specifies the statistic.
   bare <- grepl("^[<>]", data)
   if(any(bare)) data[bare] <- paste0("p", data[bare])
-  stat_type <- substr(data, 1, 1)
-  # The first operator ends the label, so "p-value < .05" is a less-than p-value.
-  operator_at <- regexpr("[=]|[<]|[>]", data)
-  operator  <- substr(data, operator_at, operator_at)
-  stat_val  <- substr(data, operator_at + 1, nchar(data))
-  stat_df1  <- ifelse(stat_type %in% c("t", "f", "c"), substr(data, regexpr("\\(", data) + 1, regexpr("[,]|[\\)]", data) - 1), NA)
-  stat_df2  <- ifelse(stat_type == "f",           substr(data, regexpr(",", data) + 1, regexpr("[\\)]", data) - 1), NA)
+  parsed    <- .split_stat_input(data)
+  stat_type <- parsed$type
+  operator  <- parsed$operator
+  stat_val  <- parsed$value
+  stat_df1  <- parsed$df1
+  stat_df2  <- parsed$df2
   censored  <- operator %in% c("<", ">")
 
   # A legend defines exact category boundaries, even when printed with few decimals.
@@ -146,16 +151,12 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
   if(any(undecoded))
     stop(paste0("The following input could not be decoded: ", paste0("'", data[undecoded], "'", collapse = ", "), "."), call. = FALSE)
 
-  # F and chi-square values are non-negative. A test-statistic inequality must
-  # bound the magnitude from below: "z > 2" and "z < -2" both mean |z| > 2.
-  # Upper bounds ("z < 2") and "z > -2" would otherwise be misread as |z| > 2.
-  magnitude_lb <- (operator == ">" & stat_val >= 0) |
-    (stat_type %in% c("t", "z") & operator == "<" & stat_val < 0)
-  unsupported <- which((stat_type %in% c("f", "c") & stat_val < 0) |
-                         (censored & stat_type != "p" & !magnitude_lb))
+  p_side <- .p_bound_side(stat_type, operator, stat_val)
+  unsupported <- which(is.na(p_side))
   if(length(unsupported))
-    stop("Test-statistic inequalities must bound the magnitude from below (e.g., 'z > 2' or 'z < -2') ",
-         "and F or chi-square values cannot be negative. Report other bounds as p-values (e.g., 'p > .05'). ",
+    stop("Test-statistic inequalities must bound |z| or |t| from below (e.g., 'z > 2' or 'z < -2') ",
+         "or bound F or chi-square, which cannot be negative, by a positive value (e.g., 'F(1,20) < 3'). ",
+         "Report other bounds as p-values (e.g., 'p > .05'). ",
          "See row(s) ", paste(unsupported, collapse = ", "), ".", call. = FALSE)
 
   # A printed inequality normally states a reporting threshold. Its decimal
@@ -193,6 +194,11 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
     }else if(stat_type[i] == "p"){
       p_vals.lb[i] <- if(p_less[i]) 0 else max(0, reported - half)
       p_vals.ub[i] <- if(p_greater[i]) 1 else min(1, reported + half)
+    }else if(p_side[i] == "lower"){
+      # An upper bound on F or chi-square gives a lower bound on p. A rounded
+      # cutoff could stand for a statistic up to half a unit larger.
+      p_vals.lb[i] <- .stat_to_reported_p(value + half, stat_type[i], stat_df1[i], stat_df2[i])
+      p_vals.ub[i] <- 1
     }else{
       # A reported lower bound on the test statistic's magnitude gives an
       # upper bound on p. For a rounded equality both endpoints are needed.
@@ -236,18 +242,70 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, p_graded = FALSE, stat_
     })
 }
 
+# Split cleaned input such as "f(2,20)<10" at its first operator. The first
+# operator ends the label, so "p-value<.05" is a less-than p-value.
+.split_stat_input <- function(data){
+  type <- substr(data, 1, 1)
+  operator_at <- regexpr("[=<>]", data)
+  list(type     = type,
+       operator = substr(data, operator_at, operator_at),
+       value    = substr(data, operator_at + 1, nchar(data)),
+       df1      = ifelse(type %in% c("t", "f", "c"), substr(data, regexpr("\\(", data) + 1, regexpr("[,]|[\\)]", data) - 1), NA),
+       df2      = ifelse(type == "f", substr(data, regexpr(",", data) + 1, regexpr("[\\)]", data) - 1), NA))
+}
+
+# The side of p bounded by an inequality: "upper" (p <= bound) for "p < x" and
+# for lower bounds on a statistic's magnitude ("z > 2", "z < -2", "F(1,20) > 4");
+# "lower" (p >= bound) for "p > x" and for positive upper bounds on F or
+# chi-square. Equalities give "". NA marks bounds that do not determine p, such
+# as "z < 2" or "z > -2", and negative F or chi-square values.
+.p_bound_side <- function(type, operator, value){
+  stat   <- type %in% c("z", "t", "f", "c")
+  nonneg <- type %in% c("f", "c")
+  side <- rep("", length(type))
+  side[type == "p" & operator == "<"] <- "upper"
+  side[type == "p" & operator == ">"] <- "lower"
+  side[stat & ((operator == ">" & value >= 0) | (!nonneg & operator == "<" & value < 0))] <- "upper"
+  side[nonneg & operator == "<" & value > 0] <- "lower"
+  side[(stat & operator %in% c("<", ">") & side == "") | (nonneg & value < 0)] <- NA
+  side
+}
+
 # Use the reported value for descriptive counts before widening rounded bounds.
 # A lower bound on p never establishes significance, even when it equals alpha.
 .censored_z_bounds <- function(censored){
-  # Any p-value label whose first operator is ">", e.g., "p>.05" or "pval>.05".
-  above <- grepl("^p[^=<>]*>", as.character(censored$input))
+  input <- .split_stat_input(as.character(censored$input))
+  value <- suppressWarnings(as.numeric(input$value))
+  side  <- .p_bound_side(input$type, input$operator, value)
+  if(anyNA(side))
+    stop("zcurve 2.5.0 and earlier read test-statistic inequalities such as 'z < 2' as lower bounds ",
+         "on the magnitude and accepted negative F or chi-square values. Recreate the data with ",
+         "zcurve_data() and report such bounds as p-values. See censored row(s) ",
+         paste(which(is.na(side)), collapse = ", "), ".", call. = FALSE)
+  above <- side == "lower"
   p_count <- censored$p.rep
   p_count[above] <- 1
   # Saved zcurve_data objects from <= 2.5.0 placed p > x in [0, x] (and
-  # sometimes widened x). Recover the literal threshold from their p.rep.
-  legacy <- above & censored$p.ub != 1
-  censored$p.lb[legacy] <- censored$p.rep[legacy]
+  # sometimes widened x). Mirror any stored half-unit about the reported
+  # cutoff so a saved rounding choice survives the change in direction.
+  legacy <- above & input$type == "p" & censored$p.ub != 1
+  half <- pmax(0, censored$p.ub[legacy] - censored$p.rep[legacy])
+  censored$p.lb[legacy] <- pmax(0, censored$p.rep[legacy] - half)
   censored$p.ub[legacy] <- 1
+  # They also stored F < x and chi2 < x as [0, p(x - h)], with h = 0 or half a
+  # unit of the printed x. Keep that rounding, on the correct side, only when
+  # the stored bound confirms it.
+  for(i in which(above & input$type %in% c("f", "c") & censored$p.ub != 1)){
+    p_at <- function(stat) .stat_to_reported_p(stat, input$type[i], as.numeric(input$df1[i]), as.numeric(input$df2[i]))
+    half <- 0.5 * 10^-.n_decimals(input$value[i])
+    # An unrounded legacy row stored exactly p.rep. Absolute tolerances can
+    # mistake two different small tail probabilities for evidence of rounding.
+    if(censored$p.ub[i] == censored$p.rep[i] ||
+       !isTRUE(all.equal(p_at(max(0, value[i] - half)), censored$p.ub[i], scale = censored$p.ub[i])))
+      half <- 0
+    censored$p.lb[i] <- if(half > 0) p_at(value[i] + half) else censored$p.rep[i]
+    censored$p.ub[i] <- 1
+  }
   list(lb = .p_to_z(censored$p.ub), ub = .p_to_z(censored$p.lb),
        reported = .p_to_z(p_count))
 }

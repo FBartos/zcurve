@@ -66,8 +66,14 @@ and \code{"p > x"} retain their direction. A lower bound such as
 \code{"p > .05"} counts toward the total number of observations and does
 not establish significance. Test statistics can be reported as lower bounds
 on their magnitude, e.g., \code{"F(2,23) > 10"} or \code{"t(30) < -3"}.
-Other test-statistic inequalities, such as \code{"z < 2"}, are errors;
-report them as p-value bounds instead. For equalities, the
+An upper bound on a non-negative F or chi-square statistic, e.g.,
+\code{"F(2,23) < 3"}, is a lower bound on p and is treated like
+\code{"p > x"}. With row-wise rounding it uses the largest statistic the
+rounded cutoff could represent. A signed inequality such as \code{"z < 2"}
+leaves the magnitude unknown and raises an error. Fits check older saved
+inputs for these ambiguous reports and restore lower p bounds when the
+stored statistic or p-value cutoff determines them.
+For equalities, the
 automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 p-values with less decimal places than specified in \code{p_precise} or test statistics
 with less decimal places than specified in \code{stat_precise} as censored on an interval

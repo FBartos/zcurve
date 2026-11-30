@@ -1,9 +1,9 @@
 ## version 2.6.0
 
 - Corrects EM tail estimation for censored results, including clustered fits and bootstraps. Open intervals can include results above the fitting range, and significance-only reports count toward descriptive totals. Finite intervals crossing the upper cutoff use a fractional split on the z scale. Lukas Wallrich identified the bias and proposed estimating the upper-tail probability jointly with the mixture weights ([#43](https://github.com/FBartos/zcurve/issues/43)).
-- Adds scalar or row-wise `p_graded` to `zcurve_data()` for sources that report the strongest of three p-value cutoffs.
+- Adds scalar or row-wise `p_graded` immediately after `rounded` in `zcurve_data()`. It applies when a source reports the strongest of three p-value cutoffs. In existing positional calls, pass `stat_precise` and `p_precise` by name.
 - Fixes `p > x` being read as `p < x` and counted as significant. Inequalities use their printed cutoffs by default. To widen a bound, supply `rounded` per row. Graded thresholds remain exact. Reported by Lukas Wallrich ([#44](https://github.com/FBartos/zcurve/issues/44)).
-- `zcurve_data()` now stops on test-statistic inequalities that do not bound the magnitude from below (e.g., `"z < 2"`, previously read as `z > 2`), negative F or chi-square values, and missing values or degrees of freedom, which were previously dropped without an error. Labelled p-values such as `"p-value > .05"` keep their direction.
+- `zcurve_data()` preserves the direction of labelled p-values and converts upper bounds on F or chi-square statistics into lower bounds on p. Fits also recover these bounds from older saved inputs. Signed inequalities that leave the magnitude unknown (such as `z < 2`), negative F or chi-square statistics, and missing values or required degrees of freedom now raise an error.
 - The reported EM log-likelihood (Q) now includes the above-cutoff probability, including for exact-only fits. The fitted sample count includes known high results and excludes reports covering the entire selected range.
 - Includes `NEWS.md` in the source package so CRAN can display the release history ([#42](https://github.com/FBartos/zcurve/pull/42)).
 

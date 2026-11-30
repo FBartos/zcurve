@@ -69,12 +69,71 @@ test_that("unsupported or undecodable inputs stop instead of being misread or dr
   expect_equal(bounds$p.lb, rep(0, 4))
   expect_equal(bounds$p.ub, c(2 * pnorm(-3), 2 * pnorm(-3), 2 * pt(-2.5, 20),
                               pchisq(9, 1, lower.tail = FALSE)))
-  for(input in c("z < 3", "z > -3", "t(20) < 2.5", "F(1,20) < 10", "chi2(1) < 9",
+  for(input in c("z < 3", "z > -3", "t(20) < 2.5", "F(1,20) < 0", "chi2(1) < -9",
                  "F(1,20) > -4", "F(1,20) = -4"))
     expect_error(zcurve_data(c("z = 2.1", input)), "row.s. 2")
   for(input in c("t(-5) = 2", "t(0) = 2", "F(2,-1) = 3", "chi2(0) = 3", "t = 2.1", "z = ", "z = nan"))
     expect_error(zcurve_data(input), "could not be decoded")
   expect_error(zcurve_data(c("z = 2", NA)), "Unknown test statistic")
+})
+
+test_that("F and chi-square upper bounds are lower bounds on p and never significant", {
+  input <- c("F(1,20) < 10", "chi2(1) < 9")
+  p_at <- function(x) c(pf(x[1], 1, 20, lower.tail = FALSE), pchisq(x[2], 1, lower.tail = FALSE))
+  literal <- zcurve_data(input)$censored
+  expect_equal(literal$p.lb, p_at(c(10, 9)))
+  expect_equal(literal$p.ub, c(1, 1))
+  expect_equal(literal$p.rep, p_at(c(10, 9)))
+  # Explicit rounding uses the largest statistic the cutoff could stand for.
+  expect_equal(zcurve_data(input, rounded = c(TRUE, TRUE))$censored$p.lb, p_at(c(10.5, 9.5)))
+  manual <- zcurve_data(input, rounded = c(1, 2))$censored
+  expect_equal(manual$p.lb, p_at(c(10.05, 9.005)))
+  expect_equal(manual$p.rep, p_at(c(10, 9)))
+
+  # p.rep is below alpha, but p > .0049 does not establish significance.
+  set.seed(1)
+  z <- abs(rnorm(30, 3))
+  dat <- zcurve_data(c(sprintf("z = %.4f", z), rep(input, 3), "p > .05", "F(1,20) < 2"))
+  ctrl <- list(fit_reps = 2L)
+  fits <- suppressWarnings(list(zcurve(data = dat, bootstrap = FALSE, control = ctrl),
+                                zcurve_clustered(dat, "w", bootstrap = FALSE, control = ctrl)))
+  for(fit in fits){
+    expect_equal(fit$N_obs, 38)
+    expect_equal(fit$N_sig, sum(z > qnorm(.975)))
+    expect_equal(fit$N_used, fit$N_sig)
+  }
+  # Only bounds straddling the lower fitting bound are reported as excluded.
+  warnings <- capture_warnings(zcurve(data = dat, bootstrap = FALSE, control = ctrl))
+  expect_true(any(grepl("^6 censored results excluded because their interval straddles", warnings)))
+})
+
+test_that("saved objects restore F and chi-square upper bounds and reject other misread bounds", {
+  # zcurve <= 2.5.0 stored "F < x" as [0, p(x - h)], with h = .5 when the
+  # default de-rounding widened a cutoff without decimals.
+  new <- zcurve_data(c("F(1,20) < 10", "chi2(1) < 9.25"), rounded = c(TRUE, FALSE))
+  old <- new
+  old$censored$p.lb <- 0
+  old$censored$p.ub <- c(pf(9.5, 1, 20, lower.tail = FALSE), pchisq(9.25, 1, lower.tail = FALSE))
+  expect_equal(zcurve:::.censored_z_bounds(old$censored), zcurve:::.censored_z_bounds(new$censored))
+  bounds <- zcurve:::.censored_z_bounds(old$censored)
+  expect_equal(bounds$ub, qnorm(c(pf(10.5, 1, 20, lower.tail = FALSE),
+                                  pchisq(9.25, 1, lower.tail = FALSE)) / 2, lower.tail = FALSE))
+  expect_equal(bounds$reported, c(0, 0))
+
+  exact <- zcurve_data("chi2(1) < 50")$censored
+  old_exact <- exact
+  old_exact$p.lb <- 0
+  old_exact$p.ub <- old_exact$p.rep
+  expect_equal(zcurve:::.censored_z_bounds(old_exact), zcurve:::.censored_z_bounds(exact))
+  old_p <- zcurve_data("p > .05")$censored
+  old_p$p.lb <- 0
+  old_p$p.ub <- .055
+  expect_equal(zcurve:::.censored_z_bounds(old_p)$ub, qnorm(.045 / 2, lower.tail = FALSE))
+
+  misread <- zcurve_data(c("F(1,20) < 10", "z < -3", "z < -3", "F(1,20) = 4.0"))
+  misread$censored$input[c(2, 3)] <- c("z<3", "t(20)>-2.5")
+  misread$censored$input[4] <- "f(1,20)=-4.0"
+  expect_error(zcurve:::.censored_z_bounds(misread$censored), "censored row.s. 2, 3, 4")
 })
 
 test_that("labelled p-values and other white space keep the inequality direction", {
