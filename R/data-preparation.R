@@ -9,12 +9,14 @@
 #' 
 #' @param data a vector strings containing the test statistics.
 #' @param id a vector identifying observations from the same cluster.
-#' @param rounded an optional argument specifying whether de-rounding should be applied. 
-#' Defaults to \code{TRUE}, which automatically extracts the number of decimals from input
-#' and treats the input as censored if it does not surpass the \code{stat_precise} and 
-#' the \code{p_precise} thresholds.
-#' Use \code{FALSE} to disable de-rounding or a numeric vector to specify precision.
-#' A reported less-than p-value inequality uses its stated cutoff regardless of rounding.
+#' @param rounded By default, \code{TRUE} de-rounds equalities with fewer than
+#' \code{p_precise} or \code{stat_precise} decimal places and takes inequalities
+#' literally. \code{FALSE} disables de-rounding. To choose rows explicitly,
+#' supply one logical value per row. Each selected row uses its printed
+#' precision, including inequalities. Alternatively, supply one non-negative
+#' integer per row giving its number of decimal places. For a single
+#' inequality, use a number (e.g., \code{rounded = 2}) to opt in.
+#' Graded p-value cutoffs always use the exact legend boundaries.
 #' @param p_graded A logical scalar or one logical value per input row. By default
 #' \code{"p < .05"} means any p below .05. Set \code{TRUE} only for rows
 #' from a source reporting the strongest applicable cutoff among .05, .01, and
@@ -34,10 +36,12 @@
 #'  \item{\code{"z=x"}}{for z-statistic,}
 #'  \item{\code{"p=x"}}{for p-value.}
 #' }
-#' The input is not case sensitive and automatically removes empty spaces. Furthermore, 
-#' inequalities (\code{"<"} and \code{">"}) can be used to denote censoring. I.e., that 
-#' the p-value is lower than \code{"x"} or that the test statistic is larger than \code{"x"} 
-#' respectively. The automatic de-rounding procedure (if \code{rounded = TRUE}) treats 
+#' The input is case insensitive and spaces are ignored. Both \code{"p < x"}
+#' and \code{"p > x"} retain their direction. A lower bound such as
+#' \code{"p > .05"} counts toward the total number of observations and does
+#' not establish significance. Test statistics can be reported as lower bounds
+#' on their magnitude, e.g., \code{"F(2,23) > 10"}. For equalities, the
+#' automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 #' p-values with less decimal places than specified in \code{p_precise} or test statistics 
 #' with less decimal places than specified in \code{stat_precise} as censored on an interval 
 #' that could result in a given rounded value. I.e., a \code{"p = 0.03"} input would be 
@@ -54,6 +58,8 @@
 #' # Obtain the z-curve data object
 #' data <- zcurve_data(data)
 #' zcurve_data(c("p < .05", "p < .05", "p < .01"), p_graded = c(FALSE, TRUE, TRUE))
+#' # Widen only the second inequality: [0, .01] and [.045, 1]
+#' zcurve_data(c("p < .01", "p > .05"), rounded = c(FALSE, TRUE))
 #' 
 #' # inspect the resulting object
 #' data
@@ -85,8 +91,8 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_pre
   data <- gsub("chi",  "c", data)
   
   # extract the values
-  # A bare less-than inequality in a p-value column specifies the statistic.
-  bare <- startsWith(data, "<")
+  # A bare inequality in a p-value column specifies the statistic.
+  bare <- startsWith(data, "<") | startsWith(data, ">")
   if(any(bare)) data[bare] <- paste0("p", data[bare])
   stat_type <- substr(data, 1, 1)
   stat_val  <- substr(data, regexpr("[=]|[<]|[>]", data) + 1, nchar(data))
@@ -96,7 +102,8 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_pre
 
   # A legend defines exact category boundaries, even when printed with few decimals.
   # Only an explicitly graded row supplies a lower bound from the next threshold.
-  p_less <- grepl("^p<[.]?[0-9]", data)
+  p_less <- startsWith(data, "p<")
+  p_greater <- startsWith(data, "p>")
   graded_cutoffs <- c(.05, .01, .001)
   graded_bin <- match(suppressWarnings(as.numeric(stat_val)), graded_cutoffs)
   invalid <- which(p_graded & (!p_less | is.na(graded_bin)))
@@ -125,138 +132,52 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_pre
     warning = function(w) stop(paste0("The following input could not be decoded: ", paste0("'", data[which(is.na(suppressWarnings(as.numeric(stat_df2))))], "'", collapse = ", "), "."), call. = FALSE)
   )
   
-  # set rounding (0 = un-rounded due to automatic conversion)
-  if(length(rounded) == 1 && !rounded){
-    # deal with the values as precise values
-    rounded <- rep(-1, length(data))
-  }else if(length(rounded) == 1 && rounded){
-    # specify automatic rounding
-    rounded <- rep(-1, length(data))
-    rounded[stat_type == "p" & digits < p_precise]    <- digits[stat_type == "p" & digits < p_precise]
-    rounded[stat_type != "p" & digits < stat_precise] <- digits[stat_type != "p" & digits < stat_precise]
+  # A printed inequality normally states a reporting threshold. Its decimal
+  # places imply measurement precision only when rounding is requested by row.
+  half_unit <- numeric(length(data))
+  if(is.logical(rounded)){
+    if(!is.null(dim(rounded)) || anyNA(rounded) || !length(rounded) %in% c(1L, length(data)))
+      stop("rounded must be a logical scalar or have one value per input row.", call. = FALSE)
+    use <- rounded
+    if(length(rounded) == 1L)
+      use <- rounded & !censored & digits < ifelse(stat_type == "p", p_precise, stat_precise)
+    half_unit[use] <- 0.5 * 10^(-digits[use])
   }else{
-    # use user specify rounding
-    if(length(rounded) != length(data))
-      stop("The rounding indicator does not match the lenght of data input.")
-    if(!is.numeric(rounded))
-      stop("The rounding indicator is not numeric.")
-    if(any(rounded < 0))
-      stop("The rounding indicator must be non-negative.")
+    if(!is.numeric(rounded) || !is.null(dim(rounded)) || length(rounded) != length(data) ||
+       any(!is.finite(rounded)) || any(rounded < 0 | rounded != floor(rounded)))
+      stop("Numeric rounded must give a non-negative integer number of decimal places for each input row.", call. = FALSE)
+    half_unit <- 0.5 * 10^(-rounded)
   }
-  
-  # prepare empty containers
-  p_vals     <- rep(NA, length(data))
-  p_vals.rep <- rep(NA, length(data))
-  p_vals.lb  <- rep(NA, length(data))
-  p_vals.ub  <- rep(NA, length(data))
-  
-  # compute and allocate the p-values accordingly
+
+  p_vals <- p_vals.rep <- p_vals.lb <- p_vals.ub <- rep(NA_real_, length(data))
   for(i in seq_along(data)){
-    if(p_less[i]){
-      p_vals.rep[i] <- p_vals.ub[i] <- stat_val[i]
-      p_vals.lb[i] <- if(p_graded[i]) c(.01, .001, 0)[graded_bin[i]] else 0
-    }else if(rounded[i] == -1 && !censored[i]){
-      # precise non-censored values
-      p_vals[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(stat_val[i], df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(stat_val[i], df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(abs(stat_val[i]), df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(abs(stat_val[i]), lower.tail = FALSE) * 2,
-          "p" = stat_val[i]
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
-    }else if(rounded[i] == -1 && censored[i]){
-      # precise censored values
-      p_vals.ub[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(stat_val[i], df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(stat_val[i], df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(abs(stat_val[i]), df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(abs(stat_val[i]), lower.tail = FALSE) * 2,
-          "p" = stat_val[i]
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
-      p_vals.lb[i]  <- 0
-      p_vals.rep[i] <- p_vals.ub[i]
-    }else if(rounded[i] != -1 && !censored[i]){
-      # rounded non-censored values
-      temp_stat_val    <- abs(stat_val[i]) 
-      temp_stat_val.lb <- abs(stat_val[i]) - 0.5 * 10^-digits[i]
-      temp_stat_val.ub <- abs(stat_val[i]) + 0.5 * 10^-digits[i]
-      
-      temp_stat_val.lb <- ifelse(temp_stat_val.lb < 0, 0, temp_stat_val.lb)
-      
-      p_vals.ub[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(temp_stat_val.lb , df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(temp_stat_val.lb, df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(temp_stat_val.lb, df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(temp_stat_val.lb, lower.tail = FALSE) * 2,
-          "p" = stat_val[i] + 0.5 * 10^-digits[i]
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
-      p_vals.lb[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(temp_stat_val.ub, df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(temp_stat_val.ub, df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(temp_stat_val.ub, df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(temp_stat_val.ub, lower.tail = FALSE) * 2,
-          "p" = stat_val[i] - 0.5 * 10^-digits[i]
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
-      p_vals.rep[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(temp_stat_val, df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(temp_stat_val, df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(abs(temp_stat_val), df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(abs(temp_stat_val), lower.tail = FALSE) * 2,
-          "p" = temp_stat_val
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
-    }else if(rounded[i] != -1 && censored[i]){
-      # rounded censored values (the statistic is larger than its lowest unrounded value)
-      temp_stat_val    <- abs(stat_val[i])
-      temp_stat_val.lb <- abs(stat_val[i]) - 0.5 * 10^-digits[i]
+    value <- stat_val[i]
+    half <- half_unit[i]
+    reported <- .stat_to_reported_p(value, stat_type[i], stat_df1[i], stat_df2[i])
+    if(!censored[i] && half == 0){
+      p_vals[i] <- reported
+      next
+    }
 
-      temp_stat_val.lb <- ifelse(temp_stat_val.lb < 0, 0, temp_stat_val.lb)
-
-      p_vals.ub[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(temp_stat_val.lb , df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(temp_stat_val.lb, df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(temp_stat_val.lb, df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(temp_stat_val.lb, lower.tail = FALSE) * 2,
-          "p" = stat_val[i] + 0.5 * 10^-digits[i]
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
-      p_vals.lb[i]  <- 0
-      p_vals.rep[i] <- tryCatch(
-        switch(
-          stat_type[i],
-          "f" = stats::pf(temp_stat_val, df1 = stat_df1[i], df2 = stat_df2[i], lower.tail = FALSE),
-          "c" = stats::pchisq(temp_stat_val, df = stat_df1[i], lower.tail = FALSE),
-          "t" = stats::pt(temp_stat_val, df = stat_df1[i], lower.tail = FALSE) * 2,
-          "z" = stats::pnorm(temp_stat_val, lower.tail = FALSE) * 2,
-          "p" = temp_stat_val
-        ),
-        warning = function(w) stop(paste0("The following input could not be decoded: '", data[i], "'."))
-      )
+    p_vals.rep[i] <- reported
+    if(p_graded[i]){
+      # Graded bounds are legend categories and remain exact in every mode.
+      p_vals.lb[i] <- c(.01, .001, 0)[graded_bin[i]]
+      p_vals.ub[i] <- reported
+    }else if(stat_type[i] == "p"){
+      p_vals.lb[i] <- if(p_less[i]) 0 else max(0, reported - half)
+      p_vals.ub[i] <- if(p_greater[i]) 1 else min(1, reported + half)
+    }else{
+      # A reported lower bound on the test statistic's magnitude gives an
+      # upper bound on p. For a rounded equality both endpoints are needed.
+      lower <- max(0, abs(value) - half)
+      p_vals.ub[i] <- if(half == 0) reported else
+        .stat_to_reported_p(lower, stat_type[i], stat_df1[i], stat_df2[i])
+      p_vals.lb[i] <- if(censored[i]) 0 else
+        .stat_to_reported_p(abs(value) + half, stat_type[i], stat_df1[i], stat_df2[i])
     }
   }
-  
+
   output <- list(
     precise  = data.frame(
       "input" = data[!is.na(p_vals)],
@@ -274,6 +195,34 @@ zcurve_data <- function(data, id = NULL, rounded = TRUE, stat_precise = 2, p_pre
   class(output) <- "zcurve_data"
 
   return(output)
+}
+
+.stat_to_reported_p <- function(value, type, df1, df2){
+  switch(type,
+    f = stats::pf(value, df1, df2, lower.tail = FALSE),
+    c = stats::pchisq(value, df1, lower.tail = FALSE),
+    t = 2 * stats::pt(abs(value), df1, lower.tail = FALSE),
+    z = 2 * stats::pnorm(abs(value), lower.tail = FALSE),
+    p = {
+      if(!is.finite(value) || value < 0 || value > 1)
+        stop("Reported p-values must be between zero and one.", call. = FALSE)
+      value
+    })
+}
+
+# Use the reported value for descriptive counts before widening rounded bounds.
+# A lower bound on p never establishes significance, even when it equals alpha.
+.censored_z_bounds <- function(censored){
+  above <- startsWith(as.character(censored$input), "p>")
+  p_count <- censored$p.rep
+  p_count[above] <- 1
+  # Saved zcurve_data objects from <= 2.5.0 placed p > x in [0, x] (and
+  # sometimes widened x). Recover the literal threshold from their p.rep.
+  legacy <- above & censored$p.ub != 1
+  censored$p.lb[legacy] <- censored$p.rep[legacy]
+  censored$p.ub[legacy] <- 1
+  list(lb = .p_to_z(censored$p.ub), ub = .p_to_z(censored$p.lb),
+       reported = .p_to_z(p_count))
 }
 
 # number of decimal places of the reported values (e.g., "0.03" -> 2, "1.5e-5" -> 6)

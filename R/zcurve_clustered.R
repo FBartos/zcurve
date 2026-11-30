@@ -76,11 +76,12 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   ### prepare data
   z  <- .p_to_z(data$precise$p)
-  lb <- .p_to_z(data$censored$p.ub)
-  ub <- .p_to_z(data$censored$p.lb)
+  bounds <- .censored_z_bounds(data$censored)
+  lb <- bounds$lb
+  ub <- bounds$ub
   object$N_obs <- length(z) + length(lb)
   object$N_sig <- sum(.snap_z_cutoff(z, z_sig) >= z_sig) +
-    sum(.snap_z_cutoff(.p_to_z(data$censored$p.rep), z_sig) >= z_sig)
+    sum(.snap_z_cutoff(bounds$reported, z_sig) >= z_sig)
 
   prepared <- .prepare_censoring(z, lb, ub, control, data$precise$id, data$censored$id)
   object$N_used <- sum(prepared$z > control$a) + sum(prepared$informative)

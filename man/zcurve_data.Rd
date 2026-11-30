@@ -18,12 +18,14 @@ zcurve_data(
 
 \item{id}{a vector identifying observations from the same cluster.}
 
-\item{rounded}{an optional argument specifying whether de-rounding should be applied.
-Defaults to \code{TRUE}, which automatically extracts the number of decimals from input
-and treats the input as censored if it does not surpass the \code{stat_precise} and
-the \code{p_precise} thresholds.
-Use \code{FALSE} to disable de-rounding or a numeric vector to specify precision.
-A reported less-than p-value inequality uses its stated cutoff regardless of rounding.}
+\item{rounded}{By default, \code{TRUE} de-rounds equalities with fewer than
+\code{p_precise} or \code{stat_precise} decimal places and takes inequalities
+literally. \code{FALSE} disables de-rounding. To choose rows explicitly,
+supply one logical value per row. Each selected row uses its printed
+precision, including inequalities. Alternatively, supply one non-negative
+integer per row giving its number of decimal places. For a single
+inequality, use a number (e.g., \code{rounded = 2}) to opt in.
+Graded p-value cutoffs always use the exact legend boundaries.}
 
 \item{stat_precise}{an integer specifying the numerical precision of
 \code{"z", "t", "f"} statistics treated as exact values.}
@@ -58,10 +60,12 @@ By default, the function extract the type of test statistic:
 \item{\code{"z=x"}}{for z-statistic,}
 \item{\code{"p=x"}}{for p-value.}
 }
-The input is not case sensitive and automatically removes empty spaces. Furthermore,
-inequalities (\code{"<"} and \code{">"}) can be used to denote censoring. I.e., that
-the p-value is lower than \code{"x"} or that the test statistic is larger than \code{"x"}
-respectively. The automatic de-rounding procedure (if \code{rounded = TRUE}) treats
+The input is case insensitive and spaces are ignored. Both \code{"p < x"}
+and \code{"p > x"} retain their direction. A lower bound such as
+\code{"p > .05"} counts toward the total number of observations and does
+not establish significance. Test statistics can be reported as lower bounds
+on their magnitude, e.g., \code{"F(2,23) > 10"}. For equalities, the
+automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 p-values with less decimal places than specified in \code{p_precise} or test statistics
 with less decimal places than specified in \code{stat_precise} as censored on an interval
 that could result in a given rounded value. I.e., a \code{"p = 0.03"} input would be
@@ -74,6 +78,8 @@ data <- c("z = 2.1", "t(34) = 2.21", "p < 0.03", "F(2,23) > 10", "p = 0.003")
 # Obtain the z-curve data object
 data <- zcurve_data(data)
 zcurve_data(c("p < .05", "p < .05", "p < .01"), p_graded = c(FALSE, TRUE, TRUE))
+# Widen only the second inequality: [0, .01] and [.045, 1]
+zcurve_data(c("p < .01", "p > .05"), rounded = c(FALSE, TRUE))
 
 # inspect the resulting object
 data

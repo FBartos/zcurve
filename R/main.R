@@ -176,11 +176,12 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     
   }else{
     z  <- .p_to_z(data$precise$p)
-    lb <- .p_to_z(data$censored$p.ub)
-    ub <- .p_to_z(data$censored$p.lb)
+    bounds <- .censored_z_bounds(data$censored)
+    lb <- bounds$lb
+    ub <- bounds$ub
     N_obs <- length(z) + length(lb)
     N_sig <- sum(.snap_z_cutoff(z, z_sig) >= z_sig) +
-      sum(.snap_z_cutoff(.p_to_z(data$censored$p.rep), z_sig) >= z_sig)
+      sum(.snap_z_cutoff(bounds$reported, z_sig) >= z_sig)
   }
 
   prepared <- .prepare_censoring(z, lb, ub, control)

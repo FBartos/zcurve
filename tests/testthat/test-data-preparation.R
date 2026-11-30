@@ -7,16 +7,60 @@ test_that("decimal places are read from the reported value", {
 
 test_that("rounded censored test statistics use their own lower bound", {
 
-  # 'F(2,23) > 10' is rounded to 0 decimals -> F > 9.5
-  alone <- zcurve_data("F(2,23) > 10")
-  after <- zcurve_data(c("z = 2.1", "F(2,23) > 10"))
+  # With an explicitly rounded bound, zero decimals gives F > 9.5.
+  alone <- zcurve_data("F(2,23) > 10", rounded = 0)
+  after <- zcurve_data(c("z = 2.1", "F(2,23) > 10"), rounded = c(1, 0))
 
   expect_equal(alone$censored$p.ub, stats::pf(9.5, 2, 23, lower.tail = FALSE))
   expect_equal(alone$censored$p.rep, stats::pf(10, 2, 23, lower.tail = FALSE))
   expect_equal(after$censored$p.ub[2], alone$censored$p.ub)
 
-  expect_equal(zcurve_data("t(30) > 3")$censored$p.ub, stats::pt(2.5, 30, lower.tail = FALSE) * 2)
-  expect_equal(zcurve_data("z > 4")$censored$p.ub,     stats::pnorm(3.5, lower.tail = FALSE) * 2)
+  expect_equal(zcurve_data("F(2,23) > 10")$censored$p.ub, stats::pf(10, 2, 23, lower.tail = FALSE))
+  expect_equal(zcurve_data("t(30) > 3", rounded = 0)$censored$p.ub, stats::pt(2.5, 30, lower.tail = FALSE) * 2)
+  expect_equal(zcurve_data("z > 4", rounded = 0)$censored$p.ub, stats::pnorm(3.5, lower.tail = FALSE) * 2)
+})
+
+test_that("inequalities use their reported direction and rounding is opt-in by row", {
+  input <- c("p > .05", "<.01", ">.001", "p = .02")
+  default <- zcurve_data(input)$censored
+  expect_equal(default$p.lb, c(.05, 0, .001, .015))
+  expect_equal(default$p.ub, c(1, .01, 1, .025))
+  expect_equal(default$p.rep, c(.05, .01, .001, .02))
+  expect_equal(zcurve_data(input, rounded = FALSE)$precise$p, .02)
+
+  by_row <- zcurve_data(input, rounded = c(TRUE, TRUE, FALSE, FALSE))
+  expect_equal(by_row$censored$p.lb, c(.045, 0, .001))
+  expect_equal(by_row$censored$p.ub, c(1, .015, 1))
+  expect_equal(by_row$precise$p, .02)
+  manual <- zcurve_data(input, rounded = c(3, 4, 2, 3))$censored
+  expect_equal(manual$p.lb, c(.0495, 0, 0, .0195))
+  expect_equal(manual$p.ub, c(1, .01005, 1, .0205))
+  expect_equal(zcurve_data("p < .05", rounded = 2, p_graded = TRUE)$censored$p.lb, .01)
+  expect_equal(zcurve_data("p < .05", rounded = 2, p_graded = TRUE)$censored$p.ub, .05)
+  for(invalid in list(2, c(1, 2), c(TRUE, NA, TRUE, TRUE), rep(-1, 4), rep(.5, 4)))
+    expect_error(zcurve_data(input, rounded = invalid), "rounded")
+})
+
+test_that("p > reports count as observed without establishing significance", {
+  set.seed(1)
+  z <- abs(rnorm(200, 3))
+  dat <- zcurve_data(c(sprintf("z = %.4f", z), rep("p > .05", 100), "p > .001"))
+  # Old saved objects retain the original input and cutoff even though they
+  # stored an interval on the wrong side of it.
+  old <- dat
+  old$censored$p.lb <- 0
+  old$censored$p.ub <- old$censored$p.rep
+  for(data in list(dat, old)){
+    ctrl <- list(fit_reps = 2L)
+    fits <- suppressWarnings(list(zcurve(data = data, bootstrap = FALSE, control = ctrl),
+                                  zcurve_clustered(data, "w", bootstrap = FALSE, control = ctrl),
+                                  zcurve_clustered(data, "b", bootstrap = 2, control = ctrl)))
+    for(fit in fits){
+      expect_equal(fit$N_obs, 301)
+      expect_equal(fit$N_sig, sum(z > qnorm(.975)))
+      expect_equal(fit$N_used, fit$N_sig)
+    }
+  }
 })
 
 test_that("values in scientific notation are not treated as heavily rounded", {
