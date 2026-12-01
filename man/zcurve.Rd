@@ -67,6 +67,16 @@ The function returns the EM method by default and changing
 \code{'control = "density", control = list(model = "KD1")'}. Specifying
 the lower and upper bounds of z-scores or p-values will fit the censored
 version of z-curve described in \insertCite{zcurve3}{zcurve}.
+
+The EM fit combines the mixture on the fitting interval with the probability
+of exceeding its upper bound \code{b}. An open-ended report contributes its
+in-range probability plus the entire upper-tail probability. A report covering
+the whole selected range counts toward the descriptive totals and provides no
+information for estimating the mixture. A finite interval crossing \code{b}
+is split in proportion to its width on either side on the absolute z scale.
+This local uniformity approximation assigns half of a rounded observation
+centered at \code{b} to each side. Its two contributions stay together in
+bootstrap samples. The reported EM objective includes the tail probability.
 }
 \examples{
 # load data from OSC 2015 reproducibility project

@@ -4,19 +4,36 @@
 \alias{zcurve_data}
 \title{Prepare data for z-curve}
 \usage{
-zcurve_data(data, id = NULL, rounded = TRUE, stat_precise = 2, p_precise = 3)
+zcurve_data(
+  data,
+  id = NULL,
+  rounded = TRUE,
+  p_graded = FALSE,
+  stat_precise = 2,
+  p_precise = 3
+)
 }
 \arguments{
 \item{data}{a vector strings containing the test statistics.}
 
 \item{id}{a vector identifying observations from the same cluster.}
 
-\item{rounded}{an optional argument specifying whether de-rounding should be applied.
-Defaults to \code{FALSE} to treat all input as exact values or a numeric
-vector with values specifying precision of the input. The other option,
-\code{FALSE}, automatically extracts the number of decimals from input
-and treats the input as censored if it does not surpass the \code{stat_precise} and
-the \code{p_precise} thresholds.}
+\item{rounded}{By default, \code{TRUE} de-rounds equalities with fewer than
+\code{p_precise} or \code{stat_precise} decimal places and takes inequalities
+literally. \code{FALSE} disables de-rounding. To choose rows explicitly,
+supply one logical value per row. Each selected row uses its printed
+precision, including inequalities. Alternatively, supply one non-negative
+integer per row giving its number of decimal places. For a single
+inequality, use a number (e.g., \code{rounded = 2}) to opt in.
+Graded p-value cutoffs always use the exact legend boundaries.}
+
+\item{p_graded}{A logical scalar or one logical value per input row. By default
+\code{"p < .05"} means any p below .05. Set \code{TRUE} only for rows
+from a source reporting the strongest applicable cutoff among .05, .01, and
+.001. Their intervals are [.01, .05), [.001, .01), and [0, .001).
+Graded rows require a less-than p-value inequality at one of these three cutoffs.
+Cutoffs are matched numerically, so \code{"p < .05"}, \code{"p < 0.050"}
+and \code{"<5e-2"} specify the same interval.}
 
 \item{stat_precise}{an integer specifying the numerical precision of
 \code{"z", "t", "f"} statistics treated as exact values.}
@@ -44,10 +61,20 @@ By default, the function extract the type of test statistic:
 \item{\code{"z=x"}}{for z-statistic,}
 \item{\code{"p=x"}}{for p-value.}
 }
-The input is not case sensitive and automatically removes empty spaces. Furthermore,
-inequalities (\code{"<"} and \code{">"}) can be used to denote censoring. I.e., that
-the p-value is lower than \code{"x"} or that the test statistic is larger than \code{"x"}
-respectively. The automatic de-rounding procedure (if \code{rounded = TRUE}) treats
+The input is case insensitive and white space is ignored. Both \code{"p < x"}
+and \code{"p > x"} retain their direction. A lower bound such as
+\code{"p > .05"} counts toward the total number of observations and does
+not establish significance. Test statistics can be reported as lower bounds
+on their magnitude, e.g., \code{"F(2,23) > 10"} or \code{"t(30) < -3"}.
+An upper bound on a non-negative F or chi-square statistic, e.g.,
+\code{"F(2,23) < 3"}, is a lower bound on p and is treated like
+\code{"p > x"}. With row-wise rounding it uses the largest statistic the
+rounded cutoff could represent. A signed inequality such as \code{"z < 2"}
+leaves the magnitude unknown and raises an error. Fits check older saved
+inputs for these ambiguous reports and restore lower p bounds when the
+stored statistic or p-value cutoff determines them.
+For equalities, the
+automatic de-rounding procedure (if \code{rounded = TRUE}) treats
 p-values with less decimal places than specified in \code{p_precise} or test statistics
 with less decimal places than specified in \code{stat_precise} as censored on an interval
 that could result in a given rounded value. I.e., a \code{"p = 0.03"} input would be
@@ -59,6 +86,9 @@ data <- c("z = 2.1", "t(34) = 2.21", "p < 0.03", "F(2,23) > 10", "p = 0.003")
 
 # Obtain the z-curve data object
 data <- zcurve_data(data)
+zcurve_data(c("p < .05", "p < .05", "p < .01"), p_graded = c(FALSE, TRUE, TRUE))
+# Widen only the second inequality: [0, .01] and [.045, 1]
+zcurve_data(c("p < .01", "p > .05"), rounded = c(FALSE, TRUE))
 
 # inspect the resulting object
 data

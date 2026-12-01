@@ -33,6 +33,16 @@
 #'  \code{'control = "density", control = list(model = "KD1")'}. Specifying 
 #'  the lower and upper bounds of z-scores or p-values will fit the censored 
 #'  version of z-curve described in \insertCite{zcurve3}{zcurve}.
+#'
+#' The EM fit combines the mixture on the fitting interval with the probability
+#' of exceeding its upper bound \code{b}. An open-ended report contributes its
+#' in-range probability plus the entire upper-tail probability. A report covering
+#' the whole selected range counts toward the descriptive totals and provides no
+#' information for estimating the mixture. A finite interval crossing \code{b}
+#' is split in proportion to its width on either side on the absolute z scale.
+#' This local uniformity approximation assigns half of a rounded observation
+#' centered at \code{b} to each side. Its two contributions stay together in
+#' bootstrap samples. The reported EM objective includes the tail probability.
 #'  
 #' @references
 #' \insertAllCited{}
@@ -102,7 +112,6 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
         stop("Wrong z-scores input: Data are not a vector.")
       if(all(z <= 1 & z >= 0))
         stop("It looks like you are entering p-values rather than z-scores. To use p-values, explicitly name your argument 'zcurve(p = [vector of p-values])'.")
-      input_type <- c(input_type, "z")
     }
     if(!missing(p)){
       if(length(p) == 0)
@@ -111,8 +120,9 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
         stop("Wrong p-values input: Data are not nummeric.")
       if(!is.vector(p))
         stop("Wrong p-values input: Data are not a vector.") 
-      input_type <- c(input_type, "p")
     }
+    if(!missing(z) || !missing(z.lb)) input_type <- c(input_type, "z")
+    if(!missing(p) || !missing(p.lb)) input_type <- c(input_type, "p")
   }else if(inherits(data, "zcurve_data")){
     input_type <- "zcurve-data"
   }else{
@@ -162,105 +172,39 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     
     # get the total number of observations before removal for fitting purposes
     N_obs <- length(z) + length(lb)
-    N_sig <- length(z[z >= z_sig]) + length(lb[lb >= z_sig])
-    
-    # restrict censoring to the fitting range & treat extremely censored values as extremely significant values
-    if(!is.null(lb)){
-      
-      if(any(lb < control$a)){
-        warning(paste0(sum(lb < control$a), " censored p-values removed due to the upper bound being larger that the fitting range."), immediate. = TRUE, call. = FALSE)
-        ub <- ub[lb >= control$a]
-        lb <- lb[lb >= control$a]
-      }
-      
-      z  <- c(z, lb[lb >= control$b])
-      
-      ub <- ub[lb < control$b]
-      lb <- lb[lb < control$b]
-    }
-    if(length(lb) > 0){
-      # restrict the upper censoring to the fitting range 
-      ub <- ifelse(ub > control$b, control$b, ub)
-      
-      # update control
-      if(method == "EM"){
-        control$type <- 3
-      }else if(method == "density"){
-        stop("Censoring is not available for the density algorithm.")
-      }
-    }
-    
-    object$data           <- z
-    object$data_censoring <- data.frame(lb = lb, ub = ub)
+    N_sig <- sum(.snap_z_cutoff(z, z_sig) >= z_sig) + sum(.snap_z_cutoff(lb, z_sig) >= z_sig)
     
   }else{
-    
-    if(nrow(data$precise) != 0){
-      object$data <- .p_to_z(data$precise$p)
-    }else{
-      object$data <- numeric()
-    }
-    
-    # get the total number of observations before removal for fitting purposes
-    N_obs <- length(data$precise$p)
-    N_sig <- length(data$precise$p[.p_to_z(data$precise$p) >= z_sig])
-    
-    if(nrow(data$censored) != 0){
-      
-      lb <- .p_to_z(data$censored$p.ub)
-      ub <- .p_to_z(data$censored$p.lb)
-      
-      # get the total number of observations before removal for fitting purposes (using the collected bounds before accounting for rounding)
-      N_obs <- N_obs + length(.p_to_z(data$censored$p.rep))
-      N_sig <- N_sig + length(.p_to_z(data$censored$p.rep)[.p_to_z(data$censored$p.rep) >= z_sig])
-      
-      # remove non-significant censored p-values
-      if(any(lb < control$a)){
-        warning(paste0(sum(lb < control$a), " censored p-values removed due to the upper bound being larger that the fitting range."), immediate. = TRUE, call. = FALSE)
-        ub <- ub[lb >= control$a]
-        lb <- lb[lb >= control$a]
-      }
-      
-      # move too significant censored p-values among precise p-values          
-      if(length(lb) > 0 && any(lb >= control$b)){
-        object$data <- c(object$data, lb[lb >= control$b])
-        ub <- ub[lb < control$b]
-        lb <- lb[lb < control$b]
-      }
-
-      if(length(lb) > 0){
-        # restrict the upper censoring to the fitting range 
-        ub <- ifelse(ub > control$b, control$b, ub)
-        
-        object$data_censoring <- data.frame(lb = lb, ub = ub)
-        # update control
-        if(method == "EM"){
-          control$type <- 3
-        }else if(method == "density"){
-          stop("Censoring is not available for the density algorithm.")
-        }
-      }else{
-        object$data_censoring <- data.frame(lb = NULL, ub = NULL)
-      }
-    }else{
-      object$data_censoring <- data.frame(lb = NULL, ub = NULL)
-    }
+    z  <- .p_to_z(data$precise$p)
+    bounds <- .censored_z_bounds(data$censored)
+    lb <- bounds$lb
+    ub <- bounds$ub
+    N_obs <- length(z) + length(lb)
+    N_sig <- sum(.snap_z_cutoff(z, z_sig) >= z_sig) +
+      sum(.snap_z_cutoff(bounds$reported, z_sig) >= z_sig)
   }
 
+  prepared <- .prepare_censoring(z, lb, ub, control)
+  object$data <- prepared$z
+  object$tail_at_b <- prepared$tail_at_b
+  # These rows have already contributed to the descriptive counts. Omitting
+  # likelihood-one rows also makes exact-only starts and bootstraps invariant.
+  object$data_censoring <- prepared$intervals[prepared$informative, , drop = FALSE]
+  if(nrow(object$data_censoring)){
+    if(method == "density") stop("Censoring is not available for the density algorithm.")
+    if(control$type == 2) stop("Censored EM requires fixed component means.")
+    control$type <- 3
+  }
   object$control <- control
-  object$N_obs   <- N_obs
-  object$N_sig   <- N_sig
-  
-  # only run the algorithm with some significant results
-  if(sum(object$data > control$a & object$data < control$b) + nrow(object$data_censoring) < 10)
-    stop("There must be at least 10 z-scores in the fitting range but a much larger number is recommended.")
-  
-  
+  object$N_obs <- N_obs
+  object$N_sig <- N_sig
+  if(method == "EM") object$N_used <- sum(prepared$z > control$a) + sum(prepared$informative)
+  .check_fitting_sample(prepared, control, N_obs, N_sig)
   # use appropriate algorithm
   if(method == "EM"){
-    fit <- .zcurve_EM(z = object$data, lb = object$data_censoring$lb, ub = object$data_censoring$ub, control = control)
+    fit <- .zcurve_EM(z = prepared$fit_z, lb = object$data_censoring$lb, ub = object$data_censoring$ub, control = control)
   }else if(method == "density"){
-    fit <- .zcurve_density(z = object$data, control = control)
+    fit <- .zcurve_density(z = prepared$fit_z, control = control)
   }
   object$fit <- fit
   
@@ -291,18 +235,19 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     # use apropriate algorithm
     if(method == "EM"){
       if(parallel){
-        fit_boot <- .zcurve_EM_boot.par(z = object$data, lb = object$data_censoring$lb, ub = object$data_censoring$ub, control = control, fit = fit, bootstrap = bootstrap)
+        fit_boot <- .zcurve_EM_boot.par(z = prepared$fit_z, lb = object$data_censoring$lb, ub = object$data_censoring$ub, control = control, fit = fit, bootstrap = bootstrap)
       }else{
-        fit_boot <- .zcurve_EM_boot(z = object$data, lb = object$data_censoring$lb, ub = object$data_censoring$ub, control = control, fit = fit, bootstrap = bootstrap) 
+        fit_boot <- .zcurve_EM_boot(z = prepared$fit_z, lb = object$data_censoring$lb, ub = object$data_censoring$ub, control = control, fit = fit, bootstrap = bootstrap)
       }
     }else if(method == "density"){
       if(parallel){
-        fit_boot <- .zcurve_density_boot.par(z = object$data, control = control, bootstrap = bootstrap)
+        fit_boot <- .zcurve_density_boot.par(z = prepared$fit_z, control = control, bootstrap = bootstrap)
       }else{
-        fit_boot <- .zcurve_density_boot(z = object$data, control = control, bootstrap = bootstrap)
+        fit_boot <- .zcurve_density_boot(z = prepared$fit_z, control = control, bootstrap = bootstrap)
       }
     }
-    object$boot <- fit_boot
+    limit <- if(any(is.infinite(object$data_censoring$ub))) control$max_iter_boot else Inf
+    object$boot <- if(method == "EM") .check_bootstrap_draws(fit_boot, limit) else fit_boot
   }
   
   
@@ -311,7 +256,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   
   
   # boot estimates
-  if(bootstrap != FALSE){
+  if(!is.null(object$boot)){
     object$coefficients_boot <- data.frame(t(sapply(1:bootstrap, function(i){
       .get_estimates(mu = fit_boot$mu[i,], weights = fit_boot$weights[i,], prop_high = fit_boot$prop_high[i], sig_level = control$sig_level, a = control$a)
     })))
@@ -320,6 +265,83 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   
   class(object) <- "zcurve"
   return(object)
+}
+
+.snap_z_cutoff <- function(x, cutoff){
+  # qnorm(.975) and qnorm(.025, lower.tail = FALSE) differ by one ulp.
+  # Similarly a z -> p -> z round trip can put an exact six above the cutoff.
+  if(is.finite(cutoff)){
+    near <- abs(x - cutoff) <= 4 * .Machine$double.eps * max(1, abs(cutoff))
+    x[near] <- cutoff
+  }
+  x
+}
+
+# Preserve both bounds through the fit and bootstrap. In particular, clipping
+# Inf to b makes a significance-only report falsely exclude the entire tail.
+.prepare_censoring <- function(z, lb, ub, control, z_id = NULL, b_id = NULL){
+  if(length(lb) != length(ub) || anyNA(lb) || anyNA(ub) || any(lb >= ub))
+    stop("Censoring intervals require paired lower and upper bounds with lower < upper.", call. = FALSE)
+  for(cutoff in c(control$a, control$b)){
+    z <- .snap_z_cutoff(z, cutoff)
+    l <- .snap_z_cutoff(lb, cutoff)
+    u <- .snap_z_cutoff(ub, cutoff)
+    # Preserve the width of genuinely narrow intervals straddling a cutoff.
+    keep_width <- l < u
+    lb[keep_width] <- l[keep_width]
+    ub[keep_width] <- u[keep_width]
+  }
+  below <- lb < control$a
+  straddles <- below & ub > control$a
+  if(any(straddles))
+    warning(sum(straddles), " censored results excluded because their interval straddles the lower fitting bound.", call. = FALSE)
+  high <- lb >= control$b
+  # A continuous interval beginning exactly at b is wholly high, whereas an
+  # exact z = b is an in-range point. Inf represents known membership only.
+  tail_at_b <- length(z) + which(lb[high] == control$b)
+  z <- c(z, lb[high])
+  fit_z <- z
+  fit_z[tail_at_b] <- Inf
+  keep <- !below & !high
+  intervals <- data.frame(lb = as.numeric(lb[keep]), ub = as.numeric(ub[keep]))
+  if(!is.null(b_id)) intervals$id <- b_id[keep]
+  list(z = z, fit_z = fit_z, tail_at_b = tail_at_b, z_id = c(z_id, b_id[high]), intervals = intervals,
+       informative = !(intervals$lb == control$a & is.infinite(intervals$ub)))
+}
+
+.check_fitting_sample <- function(prepared, control, N_obs, N_sig){
+  n <- sum(prepared$fit_z > control$a & prepared$fit_z <= control$b) + sum(prepared$informative)
+  if(!n && any(!prepared$informative) && !any(prepared$z > control$a))
+    stop(sprintf("%d supplied, %d significant. No informative selected results; ERR and EDR cannot be estimated.",
+                 N_obs, N_sig), call. = FALSE)
+  if(n < 10)
+    stop("There must be at least 10 informative z-scores in the fitting range but a much larger number is recommended.", call. = FALSE)
+  if(!any(prepared$fit_z > control$a & prepared$fit_z <= control$b) && !is.null(control$mu)){
+    bins <- unique(prepared$intervals[prepared$informative, c("lb", "ub"), drop = FALSE])
+    # K+1 selected masses have K free parameters. Repeated reports of the
+    # same star bin increase its count without identifying another contrast.
+    classes <- nrow(bins) + as.integer(any(prepared$fit_z > control$b) ||
+                                       any(is.finite(bins$ub) & bins$ub > control$b))
+    if(nrow(bins) && classes < length(control$mu))
+      warning("Too few distinct censoring categories to identify all mixture weights. Different fits may give the same likelihood and different ERR or EDR.",
+              call. = FALSE)
+  }
+}
+
+.check_bootstrap_draws <- function(fit_boot, max_iter){
+  missing <- sum(!is.finite(fit_boot$prop_high))
+  if(missing){
+    # Discarding only the undefined draws would condition the intervals on
+    # sampling an informative result, changing the bootstrap distribution.
+    warning(sprintf("%d of %d bootstrap samples contained no informative selected results. Returning point estimates without bootstrap intervals.",
+                    missing, length(fit_boot$prop_high)), call. = FALSE)
+    return(NULL)
+  }
+  capped <- sum(fit_boot$iter >= max_iter)
+  if(capped)
+    warning(sprintf("%d of %d bootstrap fits reached the iteration limit. Check convergence before interpreting the intervals.",
+                    capped, length(fit_boot$iter)), call. = FALSE)
+  fit_boot
 }
 
 ### methods
@@ -392,9 +414,12 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
   
   temp_N_sig     <- object$N_sig
   temp_N_obs     <- object$N_obs
-  temp_N_used    <- sum(object$data > object$control$a & object$data < object$control$b) + 
-    nrow(object$data_censoring[object$data_censoring$lb > object$control$a & object$data_censoring$lb < object$control$b ,])
-    
+  bounds <- object$data_censoring
+  # Older saved objects reported only rows used for the in-range mixture.
+  temp_N_used <- object$N_used
+  if(is.null(temp_N_used))
+    temp_N_used <- sum(object$data > object$control$a & object$data < object$control$b) +
+      sum(bounds$lb > object$control$a & bounds$lb < object$control$b)
   model <- list(
     "method"    = method_text,
     "model"     = ifelse(is.null(object$control$model), "custom", object$control$model),
@@ -404,7 +429,8 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
     "input_type"= object$input_type,
     "N_all"     = temp_N_obs,
     "N_sig"     = temp_N_sig,
-    "N_used"    = temp_N_used
+    "N_used"    = temp_N_used,
+    "N_crossing" = sum(is.finite(bounds$ub) & bounds$lb < object$control$b & bounds$ub > object$control$b)
   )
   
   if(type == "results" | substr(type,1,3) == "res"){
@@ -566,8 +592,15 @@ print.summary.zcurve <- function(x, ...){
   }
   
   obs_proportion <- stats::prop.test(x$model$N_sig, x$model$N_all, conf.level = conf.level)
-  cat(paste0("Fitted using ", x$model$N_used, " ", paste(x$model$input_type, collapse = " and "), "-values. ", x$model$N_all, " supplied, ", x$model$N_sig, " significant (ODR = ",  .r2d(obs_proportion$estimate), ", ", CI_label, " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
-
+  input_type <- x$model$input_type
+  input_label <- if(!length(input_type) || identical(input_type, "zcurve-data")){
+    "Test results"
+  }else{
+    paste(paste0(input_type, "-values"), collapse = " and ")
+  }
+  cat(paste0(input_label, ": ", x$model$N_all, " supplied, ", x$model$N_sig,
+             " significant (ODR = ", .r2d(obs_proportion$estimate), ", ", CI_label,
+             " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
   cat(paste(c(x$model$fit_stat," = " , .r2d(x$model$fit_index[1]), fit_index_CI, "\n"), collapse = ""))
   
 }
@@ -671,33 +704,45 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
   br2[length(br2)] <- x$control$a
   
   # use histograms to get counts in each bin
-  h1 <- graphics::hist(x$data[x$data > x$control$a & x$data < x$control$b], breaks = br1, plot = F) 
+  exact <- x$data
+  exact[x$tail_at_b] <- Inf
+  h1 <- graphics::hist(exact[exact > x$control$a & exact <= x$control$b], breaks = br1, plot = F)
 
   # add censored observations to the histogram
   if(nrow(x$data_censoring) != 0){
-    # spread the censored observation across the z-values
+    # Spread the in-range share across overlapping bins. A right-censored
+    # report can also belong to the tail, which is outside this histogram.
     cen_counts <- do.call(rbind, lapply(1:nrow(x$data_censoring), function(i){
-      temp_counts <- (x$data_censoring$lb[i] < h1$breaks[-length(h1$breaks)] & x$data_censoring$ub[i] > h1$breaks[-length(h1$breaks)])
-      temp_counts[temp_counts] <- 1/sum(temp_counts)
-      return(temp_counts)
+      lb <- x$data_censoring$lb[i]
+      ub <- x$data_censoring$ub[i]
+      b <- x$control$b
+      overlap <- pmax(0, pmin(br1[-1], ub) - pmax(br1[-length(br1)], lb))
+      if(lb == x$control$a && is.infinite(ub)) return(numeric(length(overlap)))
+      share <- 1
+      if(is.infinite(ub)){
+        h <- x$fit$prop_high
+        mass <- vapply(seq_along(x$fit$mu), function(k)
+          exp(.zdist_cens_lpdf(lb, b, x$fit$mu[k], x$control$sigma[k], x$control$a, b)), numeric(1))
+        low <- (1 - h) * sum(x$fit$weights * mass)
+        share <- low / (low + h)
+      }else if(ub > b){
+        share <- (b - lb) / (ub - lb)
+      }
+      share * overlap / sum(overlap)
     }))
     cen_counts <- apply(cen_counts, 2, sum)
     
     # add the counts and standardize the density
     h1$counts  <- h1$counts + cen_counts
-    h1$density <- (h1$counts / sum(h1$counts)) * (length(h1$counts)/(x$control$b - x$control$a))
+    if(sum(h1$counts) == 0) stop("There is no estimated in-range mass to plot.", call. = FALSE)
+    h1$density <- h1$counts / (sum(h1$counts) * diff(br1))
   }
   
   # add histogram for non-sig results
   if(length(x$data[x$data < x$control$a])){
     h2 <- graphics::hist(x$data[x$data < x$control$a], breaks = br2, plot = F)
-    # scale the density of non-significant z-scores appropriately to the first one
-    h2$density <- h2$density * (x$control$a/(x$control$b - x$control$a))
-    h2$density <- h2$density/(
-      (length(x$data[x$data > x$control$a & x$data < x$control$b])/(x$control$b - x$control$a))
-      /
-        (length(x$data[x$data < x$control$a])/(x$control$a))
-    )    
+    # Use the same denominator on both sides, including fractional counts.
+    h2$density <- h2$counts / (sum(h1$counts) * diff(br2))
   }else{
     h2 <- NULL
   }

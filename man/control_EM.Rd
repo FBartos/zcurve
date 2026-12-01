@@ -39,8 +39,11 @@ for generating random starting values for the weights, defaults to
 \item{theta_max}{Upper limits for weights, defaults to
 \code{rep(1,length(mu))}}
 
-\item{criterion}{A criterion to terminate the EM algorithm,
-defaults to \code{1e-6}}
+\item{criterion}{Tolerance for the change in log-likelihood, default
+\code{1e-6}. When a report can be either inside the fitting range or in
+the upper tail, the possible remaining improvement in log-likelihood is
+also bounded by this tolerance using the component scores. This checks for further
+improvement when the mixture likelihood is nearly flat.}
 
 \item{criterion_start}{A criterion to terminate the starting phase
 of the EM algorithm, defaults to \code{1e-3}}

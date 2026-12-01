@@ -10,6 +10,11 @@
 #' replacement (keeping all of their test statistics) to estimate the CI.
 #' The CI for \code{"w"} is also obtained with a cluster bootstrap that
 #' resamples clusters with replacement.
+#' Censored reports use the same tail allocation as in [zcurve()]. For method
+#' \code{"w"}, article size counts all precise reports and all censoring
+#' intervals whose lower z bound reaches the start of the fitting range.
+#' This includes significance-only intervals at the default cutoff, even
+#' though those reports contribute zero to the conditional log-likelihood.
 #'
 #' Note that \code{"w"} gives each cluster the same total weight, so it
 #' estimates the ERR and EDR of a typical cluster rather than of a typical
@@ -64,80 +69,35 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   # create control
   control <- .zcurve_EM.control(control)
+  if(control$type == 2) stop("Clustered EM requires fixed component means.", call. = FALSE)
   
   # significance cutoff for counting significant results (independent of the fitting range)
   z_sig <- stats::qnorm(control$sig_level/2, lower.tail = FALSE)
   
   ### prepare data
-  if(nrow(data$precise) != 0){
-    z    <- .p_to_z(data$precise$p)
-    z_id <- data$precise$id
-  }else{
-    z    <- numeric()
-    z_id <- numeric()
-  }
-  
-  # get the total number of observations before removal for fitting purposes
-  N_obs <- length(data$precise$p)
-  N_sig <- length(data$precise$p[.p_to_z(data$precise$p) >= z_sig])
-  
-  if(nrow(data$censored) != 0){
-    
-    lb   <- .p_to_z(data$censored$p.ub)
-    ub   <- .p_to_z(data$censored$p.lb)
-    b_id <- data$censored$id
-    
-    # get the total number of observations before removal for fitting purposes (using the collected bounds before accounting for rounding)
-    N_obs <- N_obs + length(.p_to_z(data$censored$p.rep))
-    N_sig <- N_sig + length(.p_to_z(data$censored$p.rep)[.p_to_z(data$censored$p.rep) >= z_sig])
-    
-    # remove non-significant censored p-values
-    if(any(lb < control$a)){
-      warning(paste0(sum(lb < control$a), " censored p-values removed due to the upper bound being larger that the fitting range."), immediate. = TRUE, call. = FALSE)
-      b_id <- b_id[lb >= control$a]
-      ub   <- ub[lb >= control$a]
-      lb   <- lb[lb >= control$a]
-    }
-    
-    # move too significant censored p-values among precise p-values          
-    if(length(lb) > 0 && any(lb >= control$b)){
-      z    <- c(z,    lb[lb >= control$b])
-      z_id <- c(z_id, b_id[lb >= control$b])
-      b_id <- b_id[lb < control$b]
-      ub   <- ub[lb < control$b]
-      lb   <- lb[lb < control$b]
-    }
-    
-    if(length(lb) > 0){
-      # restrict the upper censoring to the fitting range 
-      ub <- ifelse(ub > control$b, control$b, ub)
-  
-      # update control
-      control$type <- 3
-    }else{
-      lb   <- numeric()    
-      ub   <- numeric()
-      b_id <- numeric()
-    }
-  }else{
-    lb   <- numeric()    
-    ub   <- numeric()
-    b_id <- numeric()
-  }
-  
-  object$data           <- z
-  object$data_id        <- z_id
-  object$data_censoring <- data.frame(lb = lb, ub = ub, id = b_id)
-  
+  z  <- .p_to_z(data$precise$p)
+  bounds <- .censored_z_bounds(data$censored)
+  lb <- bounds$lb
+  ub <- bounds$ub
+  object$N_obs <- length(z) + length(lb)
+  object$N_sig <- sum(.snap_z_cutoff(z, z_sig) >= z_sig) +
+    sum(.snap_z_cutoff(bounds$reported, z_sig) >= z_sig)
+
+  prepared <- .prepare_censoring(z, lb, ub, control, data$precise$id, data$censored$id)
+  object$N_used <- sum(prepared$z > control$a) + sum(prepared$informative)
+  .check_fitting_sample(prepared, control, object$N_obs, object$N_sig)
+  # Retain full-range rows here: article sizes set the weights and whole
+  # articles are resampled. The shared EM kernel skips their likelihood terms.
+  object$data <- prepared$z
+  object$tail_at_b <- prepared$tail_at_b
+  z <- prepared$fit_z
+  object$data_id <- z_id <- prepared$z_id
+  object$data_censoring <- prepared$intervals
+  lb <- prepared$intervals$lb
+  ub <- prepared$intervals$ub
+  b_id <- prepared$intervals$id
+  if(any(prepared$informative)) control$type <- 3
   object$control <- control
-  object$N_obs   <- N_obs
-  object$N_sig   <- N_sig
-  
-  # only run the algorithm with some significant results
-  if(sum(z > control$a & z < control$b) + length(lb) < 10)
-    stop("There must be at least 10 z-scores in the fitting range but a much larger number is recommended.")
-  
-  
   # use appropriate algorithm
   if(method == "b"){
     fit_b <- .zcurve_EM_b(z = z, z_id = z_id, lb = lb, ub = ub, b_id = b_id, control = control, bootstrap = bootstrap, parallel = parallel)
@@ -162,7 +122,10 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
         fit_boot <- .zcurve_EM_w_boot(z = z, z_id = z_id, lb = lb, ub = ub, b_id = b_id, control = control, fit = fit, bootstrap = bootstrap)  
       }
     }
-    object$boot <- fit_boot
+    limit <- Inf
+    if(any(is.infinite(ub) & prepared$informative))
+      limit <- if(method == "b") control$max_iter else control$max_iter_boot
+    object$boot <- .check_bootstrap_draws(fit_boot, limit)
   }
   
   
@@ -171,7 +134,7 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   
   # boot estimates
-  if(bootstrap != FALSE){
+  if(!is.null(object$boot)){
     object$coefficients_boot <- data.frame(t(sapply(1:bootstrap, function(i){
       .get_estimates(mu = fit_boot$mu[i,], weights = fit_boot$weights[i,], prop_high = fit_boot$prop_high[i], sig_level = control$sig_level, a = control$a)
     })))
