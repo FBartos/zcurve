@@ -33,7 +33,7 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "EDR    0.391 0.070 0.701"                                                                ,
       ""                                                                                        ,
       "Model converged in 26 + 783 iterations"                                                  ,
-      "Fitted using 85 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
+      "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
       "Q = -95.22, 95% CI[-105.71, -79.58]"
     ))
     
@@ -54,7 +54,7 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "Missing N          128    31   1120"                                                     ,
       ""                                                                                        ,
       "Model converged in 26 + 783 iterations"                                                  ,
-      "Fitted using 85 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
+      "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
       "Q = -95.22, 95% CI[-105.71, -79.58]"
     ))
   
@@ -102,7 +102,7 @@ test_that("z-curve KD2 can be fitted and reproduces OSC results", {
       "EDR    0.506 0.141 0.714"                                                                ,
       ""                                                                                        ,
       "Model converged in 46 iterations"                                                        ,
-      "Fitted using 73 z-values. 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
+      "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
       "RMSE = 0.11, 95% CI[0.09, 0.19]"
     ))
   
@@ -134,8 +134,7 @@ test_that("z-curve EM censoring works", {
       "EDR    0.958 0.886 1.000"                                                                   ,
       ""                                                                                           ,
       "Model converged in 67 + 300 iterations"                                                     ,
-      "Fitted using 200 z-values. 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
-      "7 finite censoring interval(s) split across the upper fitting bound.",
+      "z-values: 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
       "Q = -406.57, 95% CI[-426.62, -385.03]"
     ))
   
@@ -160,8 +159,7 @@ test_that("z-curve EM censoring works", {
       "EDR    0.969 0.886 1.000"                                                                 ,
       ""                                                                                         ,
       "Model converged in 26 + 771 iterations"                                                    ,
-      "Fitted using 100 -values. 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
-      "7 finite censoring interval(s) split across the upper fitting bound.",
+      "z-values: 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
       "Q = -246.77, 95% CI[-263.73, -226.42]"
     ))
   
@@ -193,7 +191,7 @@ test_that("z-curve clustered works", {
       "EDR    0.756 0.501 0.845"                                                                             ,
       ""                                                                                                     ,
       "Model converged in 56 + 283 iterations"                                                                  ,
-      "Fitted using 299 zcurve-data-values. 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
+      "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -372.68, 95% CI[-407.01, -333.93]"  
     ))
   
@@ -209,7 +207,7 @@ test_that("z-curve clustered works", {
       "EDR    0.730 0.592 0.883"                                                                             ,
       ""                                                                                                     ,
       "Model converged in 71 + 834 iterations"                                                               ,
-      "Fitted using 299 zcurve-data-values. 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
+      "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -236.38, 95% CI[-264.91, -224.62]"  
     ))
   
@@ -240,7 +238,7 @@ test_that("z-curve clustered works", {
       "EDR    0.758 0.507 0.874"                                                                             ,
       ""                                                                                                     ,
       "Model converged in 53 + 129 iterations"                                                               ,
-      "Fitted using 299 zcurve-data-values. 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
+      "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -321.87, 95% CI[-350.26, -300.19]"  
     ))
   
@@ -256,7 +254,7 @@ test_that("z-curve clustered works", {
       "EDR    0.730 0.630 0.818"                                                                             ,
       ""                                                                                                     ,
       "Model converged in 65 + 232 iterations"                                                               ,
-      "Fitted using 299 zcurve-data-values. 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
+      "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -199.94, 95% CI[-218.65, -184.41]" 
     ))
   
@@ -287,7 +285,7 @@ test_that("z-curve clustered works", {
       "EDR    0.758 0.650 0.887"                                                                             ,
       ""                                                                                                     ,
       "Model converged in 64 + 221 iterations"                                                               ,
-      "Fitted using 299 zcurve-data-values. 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
+      "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -520.30, 95% CI[-555.41, -477.13]"  
     ))
   
@@ -303,7 +301,7 @@ test_that("z-curve clustered works", {
       "EDR    0.732 0.595 0.830"                                                                             ,
       ""                                                                                                     ,
       "Model converged in 66 + 165 iterations"                                                               ,
-      "Fitted using 299 zcurve-data-values. 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
+      "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -319.69, 95% CI[-348.74, -292.24]"  
     ))
   

@@ -112,7 +112,6 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
         stop("Wrong z-scores input: Data are not a vector.")
       if(all(z <= 1 & z >= 0))
         stop("It looks like you are entering p-values rather than z-scores. To use p-values, explicitly name your argument 'zcurve(p = [vector of p-values])'.")
-      input_type <- c(input_type, "z")
     }
     if(!missing(p)){
       if(length(p) == 0)
@@ -121,8 +120,9 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
         stop("Wrong p-values input: Data are not nummeric.")
       if(!is.vector(p))
         stop("Wrong p-values input: Data are not a vector.") 
-      input_type <- c(input_type, "p")
     }
+    if(!missing(z) || !missing(z.lb)) input_type <- c(input_type, "z")
+    if(!missing(p) || !missing(p.lb)) input_type <- c(input_type, "p")
   }else if(inherits(data, "zcurve_data")){
     input_type <- "zcurve-data"
   }else{
@@ -592,10 +592,15 @@ print.summary.zcurve <- function(x, ...){
   }
   
   obs_proportion <- stats::prop.test(x$model$N_sig, x$model$N_all, conf.level = conf.level)
-  cat(paste0("Fitted using ", x$model$N_used, " ", paste(x$model$input_type, collapse = " and "), "-values. ", x$model$N_all, " supplied, ", x$model$N_sig, " significant (ODR = ",  .r2d(obs_proportion$estimate), ", ", CI_label, " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
-
-  if(isTRUE(x$model$N_crossing > 0))
-    cat(x$model$N_crossing, "finite censoring interval(s) split across the upper fitting bound.\n")
+  input_type <- x$model$input_type
+  input_label <- if(!length(input_type) || identical(input_type, "zcurve-data")){
+    "Test results"
+  }else{
+    paste(paste0(input_type, "-values"), collapse = " and ")
+  }
+  cat(paste0(input_label, ": ", x$model$N_all, " supplied, ", x$model$N_sig,
+             " significant (ODR = ", .r2d(obs_proportion$estimate), ", ", CI_label,
+             " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
   cat(paste(c(x$model$fit_stat," = " , .r2d(x$model$fit_index[1]), fit_index_CI, "\n"), collapse = ""))
   
 }
