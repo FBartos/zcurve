@@ -22,7 +22,7 @@ to be censored as well as test statistics reported with low accuracy
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">zcurve</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.0</span>
       </span>
     </div>
 
@@ -63,7 +63,14 @@ to be censored as well as test statistics reported with low accuracy
     </div>
 
     <div id="ref-usage">
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">zcurve_data</span><span class="op">(</span><span class="va">data</span>, id <span class="op">=</span> <span class="cn">NULL</span>, rounded <span class="op">=</span> <span class="cn">TRUE</span>, stat_precise <span class="op">=</span> <span class="fl">2</span>, p_precise <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">zcurve_data</span><span class="op">(</span></span>
+<span>  <span class="va">data</span>,</span>
+<span>  id <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  rounded <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  p_graded <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  stat_precise <span class="op">=</span> <span class="fl">2</span>,</span>
+<span>  p_precise <span class="op">=</span> <span class="fl">3</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div id="arguments">
@@ -79,12 +86,24 @@ to be censored as well as test statistics reported with low accuracy
 
 
 <dt id="arg-rounded">rounded<a class="anchor" aria-label="anchor" href="#arg-rounded"></a></dt>
-<dd><p>an optional argument specifying whether de-rounding should be applied.
-Defaults to <code>FALSE</code> to treat all input as exact values or a numeric
-vector with values specifying precision of the input. The other option,
-<code>FALSE</code>, automatically extracts the number of decimals from input
-and treats the input as censored if it does not surpass the <code>stat_precise</code> and
-the <code>p_precise</code> thresholds.</p></dd>
+<dd><p>By default, <code>TRUE</code> de-rounds equalities with fewer than
+<code>p_precise</code> or <code>stat_precise</code> decimal places and takes inequalities
+literally. <code>FALSE</code> disables de-rounding. To choose rows explicitly,
+supply one logical value per row. Each selected row uses its printed
+precision, including inequalities. Alternatively, supply one non-negative
+integer per row giving its number of decimal places. For a single
+inequality, use a number (e.g., <code>rounded = 2</code>) to opt in.
+Graded p-value cutoffs always use the exact legend boundaries.</p></dd>
+
+
+<dt id="arg-p-graded">p_graded<a class="anchor" aria-label="anchor" href="#arg-p-graded"></a></dt>
+<dd><p>A logical scalar or one logical value per input row. By default
+<code>"p &lt; .05"</code> means any p below .05. Set <code>TRUE</code> only for rows
+from a source reporting the strongest applicable cutoff among .05, .01, and
+.001. Their intervals are [.01, .05), [.001, .01), and [0, .001).
+Graded rows require a less-than p-value inequality at one of these three cutoffs.
+Cutoffs are matched numerically, so <code>"p &lt; .05"</code>, <code>"p &lt; 0.050"</code>
+and <code>"&lt;5e-2"</code> specify the same interval.</p></dd>
 
 
 <dt id="arg-stat-precise">stat_precise<a class="anchor" aria-label="anchor" href="#arg-stat-precise"></a></dt>
@@ -119,10 +138,20 @@ p-values treated as exact values.</p></dd>
 <dd><p>for p-value.</p></dd>
 
 
-</dl><p>The input is not case sensitive and automatically removes empty spaces. Furthermore,
-inequalities (<code>"&lt;"</code> and <code>"&gt;"</code>) can be used to denote censoring. I.e., that
-the p-value is lower than <code>"x"</code> or that the test statistic is larger than <code>"x"</code>
-respectively. The automatic de-rounding procedure (if <code>rounded = TRUE</code>) treats
+</dl><p>The input is case insensitive and white space is ignored. Both <code>"p &lt; x"</code>
+and <code>"p &gt; x"</code> retain their direction. A lower bound such as
+<code>"p &gt; .05"</code> counts toward the total number of observations and does
+not establish significance. Test statistics can be reported as lower bounds
+on their magnitude, e.g., <code>"F(2,23) &gt; 10"</code> or <code>"t(30) &lt; -3"</code>.
+An upper bound on a non-negative F or chi-square statistic, e.g.,
+<code>"F(2,23) &lt; 3"</code>, is a lower bound on p and is treated like
+<code>"p &gt; x"</code>. With row-wise rounding it uses the largest statistic the
+rounded cutoff could represent. A signed inequality such as <code>"z &lt; 2"</code>
+leaves the magnitude unknown and raises an error. Fits check older saved
+inputs for these ambiguous reports and restore lower p bounds when the
+stored statistic or p-value cutoff determines them.
+For equalities, the
+automatic de-rounding procedure (if <code>rounded = TRUE</code>) treats
 p-values with less decimal places than specified in <code>p_precise</code> or test statistics
 with less decimal places than specified in <code>stat_precise</code> as censored on an interval
 that could result in a given rounded value. I.e., a <code>"p = 0.03"</code> input would be
@@ -140,6 +169,30 @@ de-rounded as a p-value lower than 0.035 but larger than 0.025.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Obtain the z-curve data object</span></span></span>
 <span class="r-in"><span><span class="va">data</span> <span class="op">&lt;-</span> <span class="fu">zcurve_data</span><span class="op">(</span><span class="va">data</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">zcurve_data</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"p &lt; .05"</span>, <span class="st">"p &lt; .05"</span>, <span class="st">"p &lt; .01"</span><span class="op">)</span>, p_graded <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">FALSE</span>, <span class="cn">TRUE</span>, <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Object of class z-curve data with 0 precise and 3 censored p-values.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Precise p-values:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] input p     id   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Censored p-values:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   input  p.lb p.ub p.rep id</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 p&lt;.05 0.000 0.05  0.05  1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 p&lt;.05 0.010 0.05  0.05  2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 p&lt;.01 0.001 0.01  0.01  3</span>
+<span class="r-in"><span><span class="co"># Widen only the second inequality: [0, .01] and [.045, 1]</span></span></span>
+<span class="r-in"><span><span class="fu">zcurve_data</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"p &lt; .01"</span>, <span class="st">"p &gt; .05"</span><span class="op">)</span>, rounded <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">FALSE</span>, <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Object of class z-curve data with 0 precise and 2 censored p-values.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Precise p-values:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] input p     id   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Censored p-values:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   input  p.lb p.ub p.rep id</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 p&lt;.01 0.000 0.01  0.01  1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 p&gt;.05 0.045 1.00  0.05  2</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># inspect the resulting object</span></span></span>
 <span class="r-in"><span><span class="va">data</span></span></span>
@@ -153,8 +206,8 @@ de-rounded as a p-value lower than 0.035 but larger than 0.025.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Censored p-values:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        input       p.lb         p.ub        p.rep id</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1      z=2.1 0.03155521 0.0403644308 0.0357288411  1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2     p&lt;0.03 0.00000000 0.0350000000 0.0300000000  3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 f(2,23)&gt;10 0.00000000 0.0009828863 0.0007498646  4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     p&lt;0.03 0.00000000 0.0300000000 0.0300000000  3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 f(2,23)&gt;10 0.00000000 0.0007498646 0.0007498646  4</span>
 </code></pre></div>
     </div>
   </div>

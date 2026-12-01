@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">zcurve</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.0</span>
       </span>
     </div>
 
@@ -47,6 +47,16 @@
       <small>Source: <a href="https://github.com/FBartos/zcurve/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="2.6.0" id="version-260">version 2.6.0<a class="anchor" aria-label="anchor" href="#version-260"></a></h2>
+<ul><li>Corrects EM tail estimation for censored results, including clustered fits and bootstraps. Open intervals can include results above the fitting range, and significance-only reports count toward descriptive totals. Finite intervals crossing the upper cutoff use a fractional split on the z scale. Lukas Wallrich identified the bias and proposed estimating the upper-tail probability jointly with the mixture weights (<a href="https://github.com/FBartos/zcurve/issues/43" class="external-link">#43</a>).</li>
+<li>Adds scalar or row-wise <code>p_graded</code> immediately after <code>rounded</code> in <code><a href="../reference/zcurve_data.html">zcurve_data()</a></code>. It applies when a source reports the strongest of three p-value cutoffs. In existing positional calls, pass <code>stat_precise</code> and <code>p_precise</code> by name.</li>
+<li>Fixes <code>p &gt; x</code> being read as <code>p &lt; x</code> and counted as significant. Inequalities use their printed cutoffs by default. To widen a bound, supply <code>rounded</code> per row. Graded thresholds remain exact. Reported by Lukas Wallrich (<a href="https://github.com/FBartos/zcurve/issues/44" class="external-link">#44</a>).</li>
+<li>
+<code><a href="../reference/zcurve_data.html">zcurve_data()</a></code> preserves the direction of labelled p-values and converts upper bounds on F or chi-square statistics into lower bounds on p. Fits also recover these bounds from older saved inputs. Signed inequalities that leave the magnitude unknown (such as <code>z &lt; 2</code>), negative F or chi-square statistics, and missing values or required degrees of freedom now raise an error.</li>
+<li>The reported EM log-likelihood (Q) now includes the above-cutoff probability, including for exact-only fits. The fitted sample count includes known high results and excludes reports covering the entire selected range.</li>
+<li>Includes <code>NEWS.md</code> in the source package so CRAN can display the release history (<a href="https://github.com/FBartos/zcurve/pull/42" class="external-link">#42</a>).</li>
+</ul></div>
     <div class="section level2">
 <h2 class="page-header" data-toc-text="2.5.0" id="version-250">version 2.5.0<small>2026-11-06</small><a class="anchor" aria-label="anchor" href="#version-250"></a></h2>
 <ul><li>Fixes the weighted EM algorithm in <code>zcurve_clustered(method = "w")</code>, which down-weighted the component densities instead of the observations and overestimated ERR and EDR. Its bootstrap now resamples articles instead of individual test statistics. Contributed by Shaheed Azaad (<a href="https://github.com/FBartos/zcurve/issues/33" class="external-link">#33</a>, <a href="https://github.com/FBartos/zcurve/issues/37" class="external-link">#37</a>).</li>
