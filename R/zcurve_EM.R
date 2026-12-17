@@ -398,6 +398,9 @@ NULL
 # the fit is not an unclustered exact-score fixed-means EM fit.
 .zcurve_EM_profile <- function(object, conf.level = 0.95){
 
+  if(length(conf.level) != 1 || !is.finite(conf.level) || conf.level <= 0 || conf.level >= 1)
+    stop("'conf.level' must be a single number between 0 and 1.", call. = FALSE)
+
   control <- object$control
   if(!identical(object$method, "EM") || control$type != 1 || nrow(object$data_censoring) > 0)
     return(NULL)
@@ -410,8 +413,10 @@ NULL
 
   # The quarter grid must refine the fitted model (contain its means) and stay small
   # enough for the dense Newton solve.
+  if(control$b > 14.75)
+    return(NULL)
   mu <- seq(0, control$b, by = .25)
-  if(length(mu) > 60 || !all(vapply(control$mu, function(m) any(abs(mu - m) < 1e-9), logical(1))))
+  if(!all(vapply(control$mu, function(m) any(abs(mu - m) < 1e-9), logical(1))))
     return(NULL)
 
   # Censored intervals starting at b are known to lie above it.

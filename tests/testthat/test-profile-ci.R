@@ -144,7 +144,15 @@ test_that("the profile falls back when the quarter grid does not refine the fit"
   expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = c(0, 1.1, 3)))))$model$ci_type)
   # too many grid components for the dense solve
   expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 20))))$model$ci_type)
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 1e10))))$model$ci_type)
   # custom means on the quarter grid keep the profile
   expect_equal(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = c(0, 1.5, 3)))))$model$ci_type,
                "profile likelihood")
+})
+
+test_that("an invalid confidence level is rejected", {
+  set.seed(9)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = FALSE))
+  expect_error(summary(fit, conf.level = NA_real_), "conf.level")
+  expect_error(summary(fit, conf.level = 1.2), "conf.level")
 })
