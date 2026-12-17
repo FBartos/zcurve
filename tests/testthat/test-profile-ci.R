@@ -134,3 +134,17 @@ test_that("estimate helpers return profile intervals without a bootstrap", {
   expect_equal(unlist(ERR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["ERR", "l.CI"], u.CI = tab["ERR", "u.CI"]))
   expect_equal(unlist(Soric(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["Soric FDR", "l.CI"], u.CI = tab["Soric FDR", "u.CI"]))
 })
+
+test_that("the profile falls back when the quarter grid does not refine the fit", {
+  set.seed(8)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  # b = 3 drops the fitted means 4, 5 and 6 from the quarter grid
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 3))))$model$ci_type)
+  # a mean off the quarter grid
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = c(0, 1.1, 3)))))$model$ci_type)
+  # too many grid components for the dense solve
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 20))))$model$ci_type)
+  # custom means on the quarter grid keep the profile
+  expect_equal(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = c(0, 1.5, 3)))))$model$ci_type,
+               "profile likelihood")
+})

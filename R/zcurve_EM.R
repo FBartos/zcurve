@@ -408,11 +408,16 @@ NULL
   if(!is.finite(control$b) || !isTRUE(all.equal(control$a, stats::qnorm(control$sig_level/2, lower.tail = FALSE))))
     return(NULL)
 
+  # The quarter grid must refine the fitted model (contain its means) and stay small
+  # enough for the dense Newton solve.
+  mu <- seq(0, control$b, by = .25)
+  if(length(mu) > 60 || !all(vapply(control$mu, function(m) any(abs(mu - m) < 1e-9), logical(1))))
+    return(NULL)
+
   # Censored intervals starting at b are known to lie above it.
   x <- object$data
   x[object$tail_at_b] <- Inf
 
-  mu     <- seq(0, control$b, by = .25)
   power2 <- c(z_to_power(mu, alpha = control$sig_level), 1)
   power1 <- c(z_to_power(mu, alpha = control$sig_level, two.sided = FALSE), 1)
   coef   <- cbind(EDR = 1 / power2, ERR = (power1^2 + (power2 - power1)^2) / power2)

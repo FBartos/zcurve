@@ -382,7 +382,8 @@ print.zcurve         <- function(x, ...){
 #' (default) inverts the profile likelihood ratio test for each rate, refitting the
 #' model on component means 0, 0.25, ..., \code{b} with the share of scores above
 #' \code{b} as its own component. It is available for EM fits of exact z-scores
-#' with fixed component means and unit standard deviations, and does not need
+#' with fixed component means on that grid, unit standard deviations, the default
+#' fitting cutoff \code{a} and a finite \code{b} up to 14.75, and does not need
 #' bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
 #' bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.
 #' @param ... Additional arguments
