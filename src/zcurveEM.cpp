@@ -605,12 +605,12 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
     // step where Newton crawls; Newton finishes where EM crawls. Neither lowers Q.
     mass = resp / sum(resp);
     double Q_step = mixture_loglik(density, weight, n, mass, score), Q_newton = R_NegInf;
-    if (newton_step(mass, score, total, Q_step, density, weight, n, fixed, Q_newton))
-      Q_step = Q_newton;
+    const bool moved = newton_step(mass, score, total, Q_step, density, weight, n, fixed, Q_newton);
+    if (moved) Q_step = Q_newton;
     if (!(Q_newton > Q)) {
       // Newton failed or did not beat the start of the iteration (rounded EM steps
       // can lose ground): try the vertex step from the better of the two points.
-      mixture_loglik(density, weight, n, mass, score);
+      if (moved) mixture_loglik(density, weight, n, mass, score);  // else still current
       Q_step = vertex_step(mass, score, Q_step, density, weight, n, fixed);
     }
     stalled = !(Q_step > Q);

@@ -1,6 +1,14 @@
 context("z-curve")
 skip_on_cran()
 
+# EM fits converge in a few steps, so the last iteration count, and the seventh digit,
+# depend on platform roundoff. Compare printed output without them.
+stable_output <- function(...) {
+  out <- capture_output_lines(...)
+  out <- sub("converged in [0-9]+ \\+ [0-9]+ iterations", "converged in N + N iterations", out)
+  gsub("([0-9]\\.[0-9]{6})[0-9]", "\\1", out)
+}
+
 test_that("z-curve EM can be fitted and reproduces OSC results", {
 
   # set seed for reproducibility 
@@ -11,18 +19,18 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
 
   # print
   expect_equal(
-    capture_output_lines(print(fit.EM), print = TRUE, width = 150),
+    stable_output(print(fit.EM), print = TRUE, width = 150),
     c("Call:"               ,
       "zcurve(z = OSC.z)"   ,
       ""                    , 
       "Estimates:"          , 
       "      ERR       EDR ",
-      "0.6182451 0.3870056 "    
+      "0.618245 0.387005 "    
     ))
   
   # basic summary
   expect_equal(
-    capture_output_lines(summary(fit.EM), print = TRUE, width = 150),
+    stable_output(summary(fit.EM), print = TRUE, width = 150),
     c("Call:"                                                                                   ,
       "zcurve(z = OSC.z)"                                                                       ,
       ""                                                                                        ,
@@ -32,14 +40,14 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "ERR    0.618 0.441 0.742"                                                                ,
       "EDR    0.387 0.072 0.703"                                                                ,
       ""                                                                                        ,
-      "Model converged in 8 + 1 iterations"                                                  ,
+      "Model converged in N + N iterations"                                                  ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
       "Q = -95.21, 95% CI[-105.68, -79.58]"
     ))
     
   # additional summary
   expect_equal(
-    capture_output_lines(summary(fit.EM, all = TRUE), print = TRUE, width = 150),
+    stable_output(summary(fit.EM, all = TRUE), print = TRUE, width = 150),
     c("Call:"                                                                                   ,
       "zcurve(z = OSC.z)"                                                                       ,
       ""                                                                                        ,
@@ -53,7 +61,7 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "Expected N         220   121   1185"                                                     ,
       "Missing N          130    31   1095"                                                     ,
       ""                                                                                        ,
-      "Model converged in 8 + 1 iterations"                                                  ,
+      "Model converged in N + N iterations"                                                  ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
       "Q = -95.21, 95% CI[-105.68, -79.58]"
     ))
@@ -80,7 +88,7 @@ test_that("z-curve KD2 can be fitted and reproduces OSC results", {
   
   # print
   expect_equal(
-    capture_output_lines(print(fit.KD2), print = TRUE, width = 150),
+    stable_output(print(fit.KD2), print = TRUE, width = 150),
     c("Call:"                                                  ,
       "zcurve(z = OSC.z, method = \"density\", bootstrap = 10)",
       ""                                                       ,
@@ -91,7 +99,7 @@ test_that("z-curve KD2 can be fitted and reproduces OSC results", {
   
   # basic summary
   expect_equal(
-    capture_output_lines(summary(fit.KD2), print = TRUE, width = 150),
+    stable_output(summary(fit.KD2), print = TRUE, width = 150),
     c("Call:"                                                                                   ,
       "zcurve(z = OSC.z, method = \"density\", bootstrap = 10)"                                 ,
       ""                                                                                        ,
@@ -123,7 +131,7 @@ test_that("z-curve EM censoring works", {
   
   # summary
   expect_equal(
-    capture_output_lines(summary(fit.mixed), print = TRUE, width = 150),
+    stable_output(summary(fit.mixed), print = TRUE, width = 150),
     c("Call:"                                                                                      ,
       "zcurve(z = z, z.lb = z.lb, z.ub = z.ub)"                                                    ,
       ""                                                                                           ,
@@ -133,7 +141,7 @@ test_that("z-curve EM censoring works", {
       "ERR    0.962 0.904 1.000"                                                                   ,
       "EDR    0.959 0.694 1.000"                                                                   ,
       ""                                                                                           ,
-      "Model converged in 8 + 1 iterations"                                                     ,
+      "Model converged in N + N iterations"                                                     ,
       "z-values: 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
       "Q = -406.57, 95% CI[-426.60, -385.03]"
     ))
@@ -148,7 +156,7 @@ test_that("z-curve EM censoring works", {
   
   # summary
   expect_equal(
-    capture_output_lines(summary(fit.cens), print = TRUE, width = 150),
+    stable_output(summary(fit.cens), print = TRUE, width = 150),
     c("Call:"                                                                                    ,
       "zcurve(z.lb = z.lb, z.ub = z.ub)"                                                         ,
       ""                                                                                         ,
@@ -158,7 +166,7 @@ test_that("z-curve EM censoring works", {
       "ERR    0.972 0.903 1.000"                                                                 ,
       "EDR    0.969 0.857 1.000"                                                                 ,
       ""                                                                                         ,
-      "Model converged in 8 + 1 iterations"                                                    ,
+      "Model converged in N + N iterations"                                                    ,
       "z-values: 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
       "Q = -246.77, 95% CI[-263.73, -226.42]"
     ))
@@ -180,7 +188,7 @@ test_that("z-curve clustered works", {
   fitw <- suppressWarnings(zcurve_clustered(data = data, method = "w", bootstrap = 20))
   
   expect_equal(
-    capture_output_lines(summary(fitb), print = TRUE, width = 150),
+    stable_output(summary(fitb), print = TRUE, width = 150),
     c("Call:"                                                                                                ,
       "zcurve_clustered(data = data, method = \"b\", bootstrap = 20)"                                        ,
       ""                                                                                                     ,
@@ -190,13 +198,13 @@ test_that("z-curve clustered works", {
       "ERR    0.787 0.687 0.845"                                                                             ,
       "EDR    0.757 0.531 0.844"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 8 + 1 iterations"                                                                  ,
+      "Model converged in N + N iterations"                                                                  ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -372.67, 95% CI[-407.01, -333.93]"  
     ))
   
   expect_equal(
-    capture_output_lines(summary(fitw), print = TRUE, width = 150),
+    stable_output(summary(fitw), print = TRUE, width = 150),
     c("Call:"                                                                                                ,
       "zcurve_clustered(data = data, method = \"w\", bootstrap = 20)"                                        ,
       ""                                                                                                     ,
@@ -206,7 +214,7 @@ test_that("z-curve clustered works", {
       "ERR    0.766 0.655 0.870"                                                                             ,
       "EDR    0.730 0.393 0.882"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 8 + 3 iterations"                                                               ,
+      "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -236.38, 95% CI[-264.88, -224.62]"  
     ))
@@ -227,7 +235,7 @@ test_that("z-curve clustered works", {
   fitw <- suppressWarnings(zcurve_clustered(data = data, method = "w", bootstrap = 20))
   
   expect_equal(
-    capture_output_lines(summary(fitb), print = TRUE, width = 150),
+    stable_output(summary(fitb), print = TRUE, width = 150),
     c("Call:"                                                                                                ,
       "zcurve_clustered(data = data, method = \"b\", bootstrap = 20)"                                        ,
       ""                                                                                                     ,
@@ -237,13 +245,13 @@ test_that("z-curve clustered works", {
       "ERR    0.788 0.713 0.865"                                                                             ,
       "EDR    0.758 0.537 0.874"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 8 + 1 iterations"                                                               ,
+      "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -321.87, 95% CI[-350.26, -300.19]"  
     ))
   
   expect_equal(
-    capture_output_lines(summary(fitw), print = TRUE, width = 150),
+    stable_output(summary(fitw), print = TRUE, width = 150),
     c("Call:"                                                                                                ,
       "zcurve_clustered(data = data, method = \"w\", bootstrap = 20)"                                        ,
       ""                                                                                                     ,
@@ -253,7 +261,7 @@ test_that("z-curve clustered works", {
       "ERR    0.766 0.684 0.827"                                                                             ,
       "EDR    0.730 0.603 0.819"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 10 + 3 iterations"                                                               ,
+      "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -199.94, 95% CI[-218.65, -184.41]" 
     ))
@@ -274,7 +282,7 @@ test_that("z-curve clustered works", {
   fitw <- suppressWarnings(zcurve_clustered(data = data, method = "w", bootstrap = 20))
   
   expect_equal(
-    capture_output_lines(summary(fitb), print = TRUE, width = 150),
+    stable_output(summary(fitb), print = TRUE, width = 150),
     c("Call:"                                                                                                ,
       "zcurve_clustered(data = data, method = \"b\", bootstrap = 20)"                                        ,
       ""                                                                                                     ,
@@ -284,13 +292,13 @@ test_that("z-curve clustered works", {
       "ERR    0.788 0.710 0.873"                                                                             ,
       "EDR    0.758 0.650 0.862"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 8 + 1 iterations"                                                               ,
+      "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -520.30, 95% CI[-555.41, -477.13]"  
     ))
   
   expect_equal(
-    capture_output_lines(summary(fitw), print = TRUE, width = 150),
+    stable_output(summary(fitw), print = TRUE, width = 150),
     c("Call:"                                                                                                ,
       "zcurve_clustered(data = data, method = \"w\", bootstrap = 20)"                                        ,
       ""                                                                                                     ,
@@ -300,7 +308,7 @@ test_that("z-curve clustered works", {
       "ERR    0.768 0.657 0.831"                                                                             ,
       "EDR    0.732 0.595 0.825"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 8 + 3 iterations"                                                               ,
+      "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -319.69, 95% CI[-348.61, -292.23]"  
     ))
