@@ -423,8 +423,9 @@ NULL
   x <- object$data
   x[object$tail_at_b] <- Inf
 
-  power2 <- c(z_to_power(mu, alpha = control$sig_level), 1)
-  power1 <- c(z_to_power(mu, alpha = control$sig_level, two.sided = FALSE), 1)
+  # Both tails directly: 1 - pnorm() cancels to zero for strict cutoffs.
+  power1 <- c(stats::pnorm(control$a - mu, lower.tail = FALSE), 1)  # significant, same sign
+  power2 <- power1 + c(stats::pnorm(-control$a - mu), 0)
   coef   <- cbind(EDR = 1 / power2, ERR = (power1^2 + (power2 - power1)^2) / power2)
   fit    <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = control$a, b = control$b,
                                     coef = coef, cutoff = stats::qchisq(conf.level, 1),
