@@ -65,6 +65,12 @@ bootstrapping, defaults to \code{1.0} (i.e., N-out-of-N bootstrap)}
 
 \item{fit_reps}{A number of starting fits to get the initial
 position for the EM algorithm, defaults to \code{100}}
+
+\item{boot_start_mix}{Share of equal weights mixed into the fitted weights
+to start each bootstrap refit, defaults to \code{0.1}. EM cannot move a
+weight away from zero, so starting at fitted weights on the boundary can
+collapse bootstrap intervals to a point. Set to \code{0} to start at the
+fitted weights, as in versions before 2.6.1.}
 }
 }
 

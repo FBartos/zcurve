@@ -362,7 +362,7 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
                                                  b_w       = b_w[b_i],
                                                  mu        = fit$mu,
                                                  sigma     = control$sigma,
-                                                 theta     = fit$weights,
+                                                 theta     = .boot_start(fit$weights, control),
                                                  a         = control$a,
                                                  b         = control$b,
                                                  sig_level = control$sig_level,

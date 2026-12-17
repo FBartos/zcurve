@@ -100,11 +100,13 @@
 }
 .zcurve_EM_boot     <- function(z, lb, ub, control, fit, bootstrap){
 
+  theta <- .boot_start(fit$weights, control)
+
   if(control$type == 1){
     fit_boot <- .zcurve_EM_boot_fast_RCpp(x    = z,
                                      mu        = fit$mu,
                                      sigma     = control$sigma,
-                                     theta     = fit$weights,
+                                     theta     = theta,
                                      a         = control$a,
                                      b         = control$b,
                                      sig_level = control$sig_level,
@@ -118,7 +120,7 @@
                                      type      = control$type,
                                      mu        = fit$mu,
                                      sigma     = control$sigma,
-                                     theta     = fit$weights,
+                                     theta     = theta,
                                      a         = control$a,
                                      b         = control$b,
                                      sig_level = control$sig_level,
@@ -140,7 +142,7 @@
                                            indx      = indx,
                                            mu        = fit$mu,
                                            sigma     = control$sigma,
-                                           theta     = fit$weights,
+                                           theta     = theta,
                                            a         = control$a,
                                            b         = control$b,
                                            sig_level = control$sig_level,
@@ -159,6 +161,15 @@
     )
   )
 
+}
+# Starting weights for bootstrap refits. EM cannot revive a weight that starts at zero, so
+# refits started at fitted weights on the boundary keep them there and intervals collapse.
+# Mixing in equal weights keeps every component free while staying near the fit.
+.boot_start <- function(weights, control){
+  mix <- control$boot_start_mix
+  if(!is.numeric(mix) || length(mix) != 1 || is.na(mix) || mix < 0 || mix > 1)
+    stop("'boot_start_mix' must be a single number between 0 and 1.", call. = FALSE)
+  (1 - mix) * weights + mix / length(weights)
 }
 .zcurve_EM_boot.par <- function(z, lb, ub, control, fit, bootstrap){
   
@@ -249,6 +260,12 @@
 #'
 #' \item{fit_reps}{A number of starting fits to get the initial
 #' position for the EM algorithm, defaults to \code{100}}
+#'
+#' \item{boot_start_mix}{Share of equal weights mixed into the fitted weights
+#' to start each bootstrap refit, defaults to \code{0.1}. EM cannot move a
+#' weight away from zero, so starting at fitted weights on the boundary can
+#' collapse bootstrap intervals to a point. Set to \code{0} to start at the
+#' fitted weights, as in versions before 2.6.1.}
 #' }
 #'
 #' @references
@@ -306,6 +323,7 @@ NULL
     control$fit_reps        <- 100
     control$model           <- "EM"
     control$bootstrap_prop  <- 1
+    control$boot_start_mix  <- .1
     return(control)
   }
   if(!is.null(control[["model"]])){
@@ -329,6 +347,7 @@ NULL
       control$fit_reps        <- 100
       control$model           <- "EM"
       control$bootstrap_prop  <- 1
+      control$boot_start_mix  <- .1
       return(control)
     }
   }
@@ -388,6 +407,9 @@ NULL
   }
   if (is.null(control[["bootstrap_prop"]])) {
     control$bootstrap_prop  <- 1
+  }
+  if (is.null(control[["boot_start_mix"]])) {
+    control$boot_start_mix  <- .1
   }
   return(control)
 }

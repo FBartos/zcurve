@@ -1,3 +1,7 @@
+## version 2.6.1
+
+- Starts EM bootstrap refits from the fitted weights mixed with 10% equal weights, controlled by the new `boot_start_mix` option. Refits previously started at the fitted weights, and EM cannot move a weight away from zero, so a component fitted at the boundary stayed there in every resample. The weight's interval then collapsed to [0, 0] and EDR intervals were too narrow. In simulations with about 25 significant results, EDR coverage rose from 91.2% to 96.3%. Set `boot_start_mix = 0` for the previous behaviour. Reported by Erik van Zwet.
+
 ## version 2.6.0
 
 - Corrects EM tail estimation for censored results, including clustered fits and bootstraps. Open intervals can include results above the fitting range, and significance-only reports count toward descriptive totals. Finite intervals crossing the upper cutoff use a fractional split on the z scale. Lukas Wallrich identified the bias and proposed estimating the upper-tail probability jointly with the mixture weights ([#43](https://github.com/FBartos/zcurve/issues/43)).
