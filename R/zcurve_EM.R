@@ -392,3 +392,26 @@ NULL
   }
   return(control)
 }
+
+# Profile likelihood intervals for EDR and ERR from exact scores, on means 0, 0.25, ..., b
+# with unit SDs and the class above b as its own component (power 1). Returns NULL when
+# the fit is not an unclustered exact-score fixed-means EM fit.
+.zcurve_EM_profile <- function(object, conf.level = 0.95){
+
+  control <- object$control
+  if(!identical(object$method, "EM") || control$type != 1 || nrow(object$data_censoring) > 0)
+    return(NULL)
+  if(!is.null(control$sigma) && any(control$sigma != 1))
+    return(NULL)
+
+  mu     <- seq(0, control$b, by = .25)
+  power2 <- c(z_to_power(mu, alpha = control$sig_level), 1)
+  power1 <- c(z_to_power(mu, alpha = control$sig_level, two.sided = FALSE), 1)
+  coef   <- cbind(EDR = 1 / power2, ERR = (power1^2 + (power2 - power1)^2) / power2)
+  fit    <- .zcurve_EM_profile_RCpp(x = object$data, mu = mu, a = control$a, b = control$b,
+                                    coef = coef, cutoff = stats::qchisq(conf.level, 1),
+                                    tol = 1e-6, max_iter = 1000L)
+  # 1/EDR is the linear target, so its bounds swap.
+  rbind(ERR = c(fit$lower[2], fit$upper[2]),
+        EDR = c(1 / fit$upper[1], 1 / fit$lower[1]))
+}

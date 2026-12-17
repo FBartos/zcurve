@@ -367,16 +367,30 @@ print.zcurve         <- function(x, ...){
 #' @param all Whether additional results, such as file drawer 
 #' ration, expected and missing number of studies, and Soric FDR 
 #' be returned. Defaults to \code{FALSE}
-#' @param ERR.adj Confidence intervals adjustment for ERR. Defaults 
-#' to \code{.03} as proposed by Bartos & Schimmack (in preparation).
-#' @param EDR.adj Confidence intervals adjustment for EDR. Defaults 
-#' to \code{.05} as proposed by Bartos & Schimmack (in preparation).
+#' @param ERR.adj Confidence intervals adjustment for ERR, used only with
+#' bootstrap intervals. Defaults to \code{.03} as proposed by Bartos &
+#' Schimmack (in preparation).
+#' @param EDR.adj Confidence intervals adjustment for EDR, used only with
+#' bootstrap intervals. Defaults to \code{.05} as proposed by Bartos &
+#' Schimmack (in preparation).
 #' @param round.coef To how many decimals should the coefficient 
 #' be rounded. Defaults to \code{3}.
 #' @param conf.level Confidence level for the confidence intervals. Note 
 #' that the \code{ERR.adj} and \code{EDR.adj} arguments were calibrated 
 #' for a 95% CI and might not be appropriate for other confidence levels.
+#' @param ci Method for the ERR and EDR confidence intervals. \code{"profile"}
+#' (default) inverts the profile likelihood ratio test for each rate, refitting the
+#' model on component means 0, 0.25, ..., \code{b} with the share of scores above
+#' \code{b} as its own component. It is available for EM fits of exact z-scores
+#' with fixed component means and unit standard deviations, and does not need
+#' bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
+#' bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.
 #' @param ... Additional arguments
+#'
+#' @details Profile intervals contain every rate whose constrained fit lowers the
+#' log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
+#' a finer grid of component means than the point estimate, so an interval can, in
+#' rare cases, exclude the estimate reported beside it.
 #'
 #' @return Summary of a z-curve object
 #' 
@@ -384,7 +398,9 @@ print.zcurve         <- function(x, ...){
 #' @export summary.zcurve
 #' @rawNamespace S3method(summary, zcurve)
 #' @seealso [zcurve()]
-summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj = .03, EDR.adj = .05, round.coef = 3, conf.level = 0.95, ...){
+summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj = .03, EDR.adj = .05, round.coef = 3, conf.level = 0.95, ci = "profile", ...){
+
+  ci <- match.arg(ci, c("profile", "bootstrap"))
 
   if(substr(object$method, 1, 2) == "EM"){
     if(!is.null(object$boot)){
@@ -435,22 +451,30 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
   
   if(type == "results" | substr(type,1,3) == "res"){
     
-    if(!is.null(object$boot)){
+    profile_CI <- if(ci == "profile") .zcurve_EM_profile(object, conf.level) else NULL
+    if(!is.null(profile_CI)){
+      ci_type <- "profile likelihood"
+      l.CI <- profile_CI[, 1]
+      u.CI <- profile_CI[, 2]
+    }else if(!is.null(object$boot)){
+      ci_type <- "bootstrap"
       l.CI <- c(stats::quantile(object$coefficients_boot$ERR, probs = 0.5 - conf.level/2),
                 stats::quantile(object$coefficients_boot$EDR, probs = 0.5 - conf.level/2))
       u.CI <- c(stats::quantile(object$coefficients_boot$ERR, probs = 0.5 + conf.level/2),
                 stats::quantile(object$coefficients_boot$EDR, probs = 0.5 + conf.level/2))
     }else{
+      ci_type <- NULL
       l.CI <- NULL
       u.CI <- NULL
     }
+    model$ci_type <- ci_type
     
     TAB <- cbind(Estimate = stats::coef(object)[1:2],
-                 l.CI     = l.CI,
-                 u.CI     = u.CI)
+                 l.CI     = unname(l.CI),
+                 u.CI     = unname(u.CI))
     
-    # adjust CIs
-    if(!is.null(object$boot)){
+    # adjust bootstrap CIs
+    if(identical(ci_type, "bootstrap")){
       TAB["ERR", "l.CI"] <- ifelse(TAB["ERR", "l.CI"] - ERR.adj < object$control$sig_level/2, object$control$sig_level/2, TAB["ERR", "l.CI"] - ERR.adj)
       TAB["ERR", "u.CI"] <- ifelse(TAB["ERR", "u.CI"] + ERR.adj > 1, 1, TAB["ERR", "u.CI"] + ERR.adj)
       TAB["EDR", "l.CI"] <- ifelse(TAB["EDR", "l.CI"] - EDR.adj < object$control$sig_level, object$control$sig_level, TAB["EDR", "l.CI"] - EDR.adj)
@@ -462,7 +486,7 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
       
       temp_sig_level <- object$control$sig_level
       
-      if(!is.null(object$boot)){
+      if(!is.null(ci_type)){
         TAB <- rbind(
           TAB,
           "Soric FDR"     = c(
@@ -602,6 +626,8 @@ print.summary.zcurve <- function(x, ...){
              " significant (ODR = ", .r2d(obs_proportion$estimate), ", ", CI_label,
              " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
   cat(paste(c(x$model$fit_stat," = " , .r2d(x$model$fit_index[1]), fit_index_CI, "\n"), collapse = ""))
+  if(!is.null(x$model$ci_type))
+    cat(paste0("ERR and EDR ", CI_label, " CIs: ", x$model$ci_type, ".\n"))
   
 }
 

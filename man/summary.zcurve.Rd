@@ -12,6 +12,7 @@
   EDR.adj = 0.05,
   round.coef = 3,
   conf.level = 0.95,
+  ci = "profile",
   ...
 )
 }
@@ -26,11 +27,13 @@ returned. Defaults to  \code{"results"}.}
 ration, expected and missing number of studies, and Soric FDR
 be returned. Defaults to \code{FALSE}}
 
-\item{ERR.adj}{Confidence intervals adjustment for ERR. Defaults
-to \code{.03} as proposed by Bartos & Schimmack (in preparation).}
+\item{ERR.adj}{Confidence intervals adjustment for ERR, used only with
+bootstrap intervals. Defaults to \code{.03} as proposed by Bartos &
+Schimmack (in preparation).}
 
-\item{EDR.adj}{Confidence intervals adjustment for EDR. Defaults
-to \code{.05} as proposed by Bartos & Schimmack (in preparation).}
+\item{EDR.adj}{Confidence intervals adjustment for EDR, used only with
+bootstrap intervals. Defaults to \code{.05} as proposed by Bartos &
+Schimmack (in preparation).}
 
 \item{round.coef}{To how many decimals should the coefficient
 be rounded. Defaults to \code{3}.}
@@ -39,6 +42,14 @@ be rounded. Defaults to \code{3}.}
 that the \code{ERR.adj} and \code{EDR.adj} arguments were calibrated
 for a 95\% CI and might not be appropriate for other confidence levels.}
 
+\item{ci}{Method for the ERR and EDR confidence intervals. \code{"profile"}
+(default) inverts the profile likelihood ratio test for each rate, refitting the
+model on component means 0, 0.25, ..., \code{b} with the share of scores above
+\code{b} as its own component. It is available for EM fits of exact z-scores
+with fixed component means and unit standard deviations, and does not need
+bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
+bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.}
+
 \item{...}{Additional arguments}
 }
 \value{
@@ -46,6 +57,12 @@ Summary of a z-curve object
 }
 \description{
 Summarize fitted z-curve object
+}
+\details{
+Profile intervals contain every rate whose constrained fit lowers the
+log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
+a finer grid of component means than the point estimate, so an interval can, in
+rare cases, exclude the estimate reported beside it.
 }
 \seealso{
 \code{\link[=zcurve]{zcurve()}}

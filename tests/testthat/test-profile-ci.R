@@ -1,0 +1,100 @@
+context("profile likelihood intervals")
+
+quarter <- seq(0, 6, .25)
+rate_coef <- function(mu = quarter, alpha = .05) {
+  p2 <- c(z_to_power(mu, alpha = alpha), 1)
+  p1 <- c(z_to_power(mu, alpha = alpha, two.sided = FALSE), 1)
+  cbind(EDR = 1 / p2, ERR = (p1^2 + (p2 - p1)^2) / p2)
+}
+# Exact-score log-likelihood on the quarter grid plus the class above b, written
+# independently of the C++ code (folded normals truncated to a < |z| <= b).
+loglik <- function(z, x, mu = quarter, a = stats::qnorm(.975), b = 6) {
+  z  <- z[z > a]
+  lo <- z[z <= b]
+  f  <- vapply(mu, function(m) (stats::dnorm(lo, m) + stats::dnorm(-lo, m)) /
+                 (stats::pnorm(b - m) - stats::pnorm(a - m) + stats::pnorm(-a - m) - stats::pnorm(-b - m)),
+               numeric(length(lo)))
+  sum(log(f %*% x[seq_along(mu)])) + if (any(z > b)) sum(z > b) * log(x[length(x)]) else 0
+}
+simulate_z <- function(n, mu, w) {
+  a <- stats::qnorm(.975)
+  m <- mu[sample.int(length(mu), n * 20, TRUE, w * (stats::pnorm(mu - a) + stats::pnorm(-mu - a)))]
+  z <- abs(m + stats::rnorm(n * 20))  # selected results are the significant draws
+  z <- z[z > a][seq_len(n)]
+  z[!is.na(z)]
+}
+
+test_that("profile endpoints lie on the likelihood-ratio boundary", {
+  set.seed(1)
+  for (pop in list(list(c(0, 2, 4), c(.5, .35, .15)), list(2.2, 1), list(c(2.5, 4.5, 7), c(.3, .5, .2)))) {
+    z <- simulate_z(300, pop[[1]], pop[[2]])
+    fit <- zcurve:::.zcurve_EM_profile_RCpp(z, quarter, stats::qnorm(.975), 6, rate_coef(),
+                                            stats::qchisq(.95, 1), 1e-6, 1000L)
+    expect_equal(fit$Q, loglik(z, fit$weights), tolerance = 1e-8)
+    for (j in 1:2) {
+      for (side in c("lower", "upper")) {
+        x <- fit[[paste0(side, "_weights")]][, j]
+        expect_equal(sum(x), 1, tolerance = 1e-12)
+        expect_true(all(x >= 0))
+        expect_equal(sum(x * rate_coef()[, j]), fit[[side]][j], tolerance = 1e-12)
+        # the endpoint is attained where the log-likelihood has dropped by cutoff / 2
+        expect_equal(fit$Q - loglik(z, x), stats::qchisq(.95, 1) / 2, tolerance = 1e-4)
+      }
+      expect_true(fit$lower[j] <= fit$estimate[j] && fit$estimate[j] <= fit$upper[j])
+    }
+  }
+})
+
+test_that("the profile maximum matches the package EM on the same grid", {
+  set.seed(2)
+  z <- simulate_z(400, c(0, 1, 3), c(.6, .3, .1))
+  em <- suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = quarter)))
+  fit <- zcurve:::.zcurve_EM_profile_RCpp(z, quarter, stats::qnorm(.975), 6, rate_coef(),
+                                          stats::qchisq(.95, 1), 1e-6, 1000L)
+  expect_equal(1 / fit$estimate[1], unname(em$coefficients["EDR"]), tolerance = 1e-4)
+  expect_equal(fit$estimate[2], unname(em$coefficients["ERR"]), tolerance = 1e-4)
+})
+
+test_that("summary reports profile intervals for exact-score EM fits", {
+  set.seed(3)
+  z <- simulate_z(200, c(1, 3), c(.5, .5))
+  fit <- suppressWarnings(zcurve(z, bootstrap = FALSE))
+  s95 <- summary(fit)
+  expect_equal(s95$model$ci_type, "profile likelihood")
+  expect_true(all(is.finite(s95$coefficients[, c("l.CI", "u.CI")])))
+  # intervals are nested in the confidence level
+  s80 <- summary(fit, conf.level = .80)$coefficients
+  s99 <- summary(fit, conf.level = .99)$coefficients
+  expect_true(all(s99[, "l.CI"] <= s95$coefficients[, "l.CI"] & s95$coefficients[, "l.CI"] <= s80[, "l.CI"]))
+  expect_true(all(s80[, "u.CI"] <= s95$coefficients[, "u.CI"] & s95$coefficients[, "u.CI"] <= s99[, "u.CI"]))
+  # no bootstrap is needed, and p-values give the same interval
+  fit_p <- suppressWarnings(zcurve(p = 2 * stats::pnorm(-z), bootstrap = FALSE))
+  expect_equal(summary(fit_p)$coefficients, s95$coefficients)
+  # derived quantities follow the EDR interval
+  all_tab <- summary(fit, all = TRUE)$coefficients
+  expect_equal(unname(all_tab["Soric FDR", "u.CI"]),
+               unname(((1 / s95$coefficients["EDR", "l.CI"]) - 1) * (.05 / .95)))
+})
+
+test_that("a large share above b stays inside the unit interval", {
+  z <- c(seq(2.1, 5, length.out = 12), seq(6.2, 9, length.out = 30))
+  tab <- summary(suppressWarnings(zcurve(z, bootstrap = FALSE)))$coefficients
+  expect_true(all(tab[, "l.CI"] > 0 & tab[, "u.CI"] <= 1 + 1e-12))
+  expect_true(all(tab[, "l.CI"] <= tab[, "Estimate"] & tab[, "Estimate"] <= tab[, "u.CI"]))
+})
+
+test_that("other fits keep bootstrap intervals", {
+  set.seed(4)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  # unit SDs and fixed means are required
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(sigma = rep(.9, 7)))))$model$ci_type)
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(type = 2))))$model$ci_type)
+  expect_equal(summary(suppressWarnings(zcurve(z, method = "density", bootstrap = 20)))$model$ci_type, "bootstrap")
+  # censored input
+  cens <- suppressWarnings(zcurve(z = z, z.lb = c(2, 2.5), z.ub = c(2.5, 3), bootstrap = 20))
+  expect_equal(summary(cens)$model$ci_type, "bootstrap")
+  # explicit request
+  fit <- suppressWarnings(zcurve(z, bootstrap = 20))
+  expect_equal(summary(fit, ci = "bootstrap")$model$ci_type, "bootstrap")
+  expect_error(summary(fit, ci = "wald"))
+})

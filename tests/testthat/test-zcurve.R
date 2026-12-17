@@ -28,9 +28,27 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "0.618245 0.387005 "    
     ))
   
-  # basic summary
+  # basic summary: profile likelihood intervals by default
   expect_equal(
     stable_output(summary(fit.EM), print = TRUE, width = 150),
+    c("Call:"                                                                                   ,
+      "zcurve(z = OSC.z)"                                                                       ,
+      ""                                                                                        ,
+      "model: EM via EM"                                                                        ,
+      ""                                                                                        ,
+      "    Estimate  l.CI  u.CI"                                                                ,
+      "ERR    0.618 0.466 0.754"                                                                ,
+      "EDR    0.387 0.114 0.742"                                                                ,
+      ""                                                                                        ,
+      "Model converged in N + N iterations"                                                  ,
+      "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
+      "Q = -95.21, 95% CI[-105.68, -79.58]",
+      "ERR and EDR 95% CIs: profile likelihood."
+    ))
+
+  # adjusted bootstrap intervals on request
+  expect_equal(
+    stable_output(summary(fit.EM, ci = "bootstrap"), print = TRUE, width = 150),
     c("Call:"                                                                                   ,
       "zcurve(z = OSC.z)"                                                                       ,
       ""                                                                                        ,
@@ -42,7 +60,8 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       ""                                                                                        ,
       "Model converged in N + N iterations"                                                  ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "Q = -95.21, 95% CI[-105.68, -79.58]"
+      "Q = -95.21, 95% CI[-105.68, -79.58]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
     
   # additional summary
@@ -53,17 +72,18 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       ""                                                                                        ,
       "model: EM via EM"                                                                        ,
       ""                                                                                        ,
-      "              Estimate  l.CI   u.CI"                                                     ,
-      "ERR              0.618 0.441  0.742"                                                     ,
-      "EDR              0.387 0.072  0.703"                                                     ,
-      "Soric FDR        0.083 0.022  0.681"                                                     ,
-      "File Drawer R    1.584 0.422 12.936"                                                     ,
-      "Expected N         220   121   1185"                                                     ,
-      "Missing N          130    31   1095"                                                     ,
+      "              Estimate  l.CI  u.CI"                                                      ,
+      "ERR              0.618 0.466 0.754"                                                      ,
+      "EDR              0.387 0.114 0.742"                                                      ,
+      "Soric FDR        0.083 0.018 0.411"                                                      ,
+      "File Drawer R    1.584 0.348 7.810"                                                      ,
+      "Expected N         220   115   749"                                                      ,
+      "Missing N          130    25   659"                                                      ,
       ""                                                                                        ,
       "Model converged in N + N iterations"                                                  ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "Q = -95.21, 95% CI[-105.68, -79.58]"
+      "Q = -95.21, 95% CI[-105.68, -79.58]",
+      "ERR and EDR 95% CIs: profile likelihood."
     ))
   
   # plot: the converged fit stops at a 1e-6 score bound, so the last plotted
@@ -113,7 +133,8 @@ test_that("z-curve KD2 can be fitted and reproduces OSC results", {
       ""                                                                                        ,
       "Model converged in 46 iterations"                                                        ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "RMSE = 0.11, 95% CI[0.09, 0.19]"
+      "RMSE = 0.11, 95% CI[0.09, 0.19]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   # plot
@@ -145,7 +166,8 @@ test_that("z-curve EM censoring works", {
       ""                                                                                           ,
       "Model converged in N + N iterations"                                                     ,
       "z-values: 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
-      "Q = -406.57, 95% CI[-426.60, -385.03]"
+      "Q = -406.57, 95% CI[-426.60, -385.03]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   # plot
@@ -170,7 +192,8 @@ test_that("z-curve EM censoring works", {
       ""                                                                                         ,
       "Model converged in N + N iterations"                                                    ,
       "z-values: 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
-      "Q = -246.77, 95% CI[-263.73, -226.42]"
+      "Q = -246.77, 95% CI[-263.73, -226.42]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   # plot
@@ -202,7 +225,8 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                                  ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -372.67, 95% CI[-407.01, -333.93]"  
+      "Q = -372.67, 95% CI[-407.01, -333.93]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   expect_equal(
@@ -218,7 +242,8 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -236.38, 95% CI[-264.88, -224.62]"  
+      "Q = -236.38, 95% CI[-264.88, -224.62]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   vdiffr::expect_doppelganger("z-curve clustered rounded", function(){
@@ -249,7 +274,8 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
-      "Q = -321.87, 95% CI[-350.26, -300.19]"  
+      "Q = -321.87, 95% CI[-350.26, -300.19]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   expect_equal(
@@ -265,7 +291,8 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
-      "Q = -199.94, 95% CI[-218.65, -184.41]" 
+      "Q = -199.94, 95% CI[-218.65, -184.41]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   vdiffr::expect_doppelganger("z-curve clustered precise", function(){
@@ -296,7 +323,8 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -520.30, 95% CI[-555.41, -477.13]"  
+      "Q = -520.30, 95% CI[-555.41, -477.13]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   expect_equal(
@@ -312,7 +340,8 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -319.69, 95% CI[-348.61, -292.23]"  
+      "Q = -319.69, 95% CI[-348.61, -292.23]",
+      "ERR and EDR 95% CIs: bootstrap."
     ))
   
   vdiffr::expect_doppelganger("z-curve clustered mixed", function(){

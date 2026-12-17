@@ -69,3 +69,7 @@
     .Call(`_zcurve_zcurve_EMc_boot_fast_w_RCpp`, x, x_w, lb, ub, b_w, indx, mu, sigma, theta, a, b, sig_level, bootstrap, prop_boot, max_iter, criterion)
 }
 
+.zcurve_EM_profile_RCpp <- function(x, mu, a, b, coef, cutoff, tol, max_iter) {
+    .Call(`_zcurve_zcurve_EM_profile_RCpp`, x, mu, a, b, coef, cutoff, tol, max_iter)
+}
+
