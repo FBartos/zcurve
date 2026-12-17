@@ -410,6 +410,9 @@ NULL
   # weights only when the fitting cutoff a is the significance cutoff.
   if(!is.finite(control$b) || !isTRUE(all.equal(control$a, stats::qnorm(control$sig_level/2, lower.tail = FALSE))))
     return(NULL)
+  # The truncated density subtracts lower-tail CDFs, which lose the tail above a > 5.
+  if(control$a > 5)
+    return(NULL)
 
   # The quarter grid must refine the fitted model (contain its means) and stay small
   # enough for the dense Newton solve.

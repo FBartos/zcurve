@@ -184,3 +184,11 @@ test_that("endpoints are verified when coefficients span many orders of magnitud
   expect_gt(1 / fit$lower[1], .95)
 })
 
+
+test_that("very strict significance cutoffs fall back to the bootstrap", {
+  # Codex review: the truncated density loses the upper tail beyond a = 5.
+  fit <- suppressWarnings(zcurve(rep(c(9.5, 10, 11), 5), bootstrap = 10,
+                                 control = list(sig_level = 2 * stats::pnorm(-9), b = 14.75, mu = seq(0, 14, 1))))
+  expect_null(zcurve:::.zcurve_EM_profile(fit))
+  expect_equal(summary(fit)$model$ci_type, "bootstrap")
+})

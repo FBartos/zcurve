@@ -47,7 +47,7 @@ for a 95\% CI and might not be appropriate for other confidence levels.}
 model on component means 0, 0.25, ..., \code{b} with the share of scores above
 \code{b} as its own component. It is available for EM fits of exact z-scores
 with fixed component means on that grid, unit standard deviations, the default
-fitting cutoff \code{a} and a finite \code{b} up to 14.75, and does not need
+fitting cutoff \code{a} (up to 5) and a finite \code{b} up to 14.75, and does not need
 bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
 bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.}
 
