@@ -156,3 +156,21 @@ test_that("an invalid confidence level is rejected", {
   expect_error(summary(fit, conf.level = NA_real_), "conf.level")
   expect_error(summary(fit, conf.level = 1.2), "conf.level")
 })
+
+test_that("endpoints are found when two tilts leave the same weights optimal", {
+  # Codex review: with a strict significance level, mass stays on mean 6 at the first
+  # tilts, yet moving weight to the class above b raises EDR within the likelihood budget.
+  alpha <- 2 * stats::pnorm(-5.5)
+  co <- rate_coef(alpha = alpha)
+  fit <- zcurve:::.zcurve_EM_profile_RCpp(rep(5.9, 10), quarter, stats::qnorm(alpha / 2, lower.tail = FALSE), 6,
+                                          co, stats::qchisq(.95, 1), 1e-6, 1000L)
+  expect_gt(1 / fit$lower[1], .72)
+})
+
+test_that("small confidence levels give intervals around the estimate", {
+  fit <- zcurve:::.zcurve_EM_profile_RCpp(rep(2.820989, 10), quarter, stats::qnorm(.975), 6, rate_coef(),
+                                          stats::qchisq(.002, 1), 1e-6, 1000L)
+  x <- fit$upper_weights[, 2]
+  expect_gt(fit$upper[2], fit$estimate[2] + .01)
+  expect_equal(fit$Q - loglik(rep(2.820989, 10), x), stats::qchisq(.002, 1) / 2, tolerance = 1e-3)
+})

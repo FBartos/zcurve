@@ -1171,6 +1171,8 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
   if (high > 0) { density(K,n) = 1; weight[n++] = high; }
   if (n == 0) stop("No significant z-scores.");
 
+  // Resolve the likelihood well inside the permitted drop, also for small levels.
+  tol = std::min(tol, cutoff / 2 * 1e-4);
   NumericVector mle(M, 1.0 / M), zero(M);
   const double Q_max = maximize_tilted(mle, zero, density, weight, n, tol, max_iter);
   const double Q_bound = Q_max - cutoff / 2;
@@ -1188,16 +1190,15 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
       return maximize_tilted(mass, tilt, density, weight, n, tol, max_iter) - Q_bound;
     };
     double lo = std::log(1e-8 * n), hi = std::log(1e4 * n);
-    // Raise the tilt until the bound binds. If it never binds, the target's extreme
-    // lies inside the region: stop once the target stops moving.
-    double previous = R_PosInf;
+    // Raise the tilt until the bound binds. Equal weights at two tilts do not show that
+    // a larger tilt leaves them optimal, so keep raising up to a tilt at which the target
+    // dominates any attainable log-likelihood; if the bound still does not bind there,
+    // the target's extreme lies inside the region.
     while (gap(hi) >= 0) {
-      const double value = sum(mass * c);
-      if (hi > std::log(1e16 * n) || std::abs(value - previous) <= 1e-12 * std::max(1.0, std::abs(value))) {
+      if (hi > std::log(1e16 * n)) {
         at = clone(mass);
-        return value;
+        return sum(mass * c);
       }
-      previous = value;
       lo = hi;
       hi += std::log(1e3);
     }
