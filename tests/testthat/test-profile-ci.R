@@ -98,3 +98,39 @@ test_that("other fits keep bootstrap intervals", {
   expect_equal(summary(fit, ci = "bootstrap")$model$ci_type, "bootstrap")
   expect_error(summary(fit, ci = "wald"))
 })
+
+test_that("an endpoint whose bound binds only at a large tilt is found", {
+  # Ten scores at 5.9: ERR rises by moving weight to the power-1 class above b, which
+  # costs little likelihood. The upper limit must use that budget.
+  fit <- zcurve:::.zcurve_EM_profile_RCpp(rep(5.9, 10), quarter, stats::qnorm(.975), 6, rate_coef(),
+                                          stats::qchisq(.95, 1), 1e-6, 1000L)
+  x <- fit$upper_weights[, 2]
+  expect_gt(x[length(x)], .1)
+  expect_equal(fit$Q - loglik(rep(5.9, 10), x), stats::qchisq(.95, 1) / 2, tolerance = 1e-4)
+})
+
+test_that("intervals starting at b count as known high results", {
+  set.seed(5)
+  z <- simulate_z(100, c(1, 3), c(.5, .5))
+  z <- z[z < 6]
+  known <- suppressWarnings(zcurve(z = c(z, 7, 8), bootstrap = FALSE))
+  cens  <- suppressWarnings(zcurve(z = z, z.lb = c(6, 6), z.ub = c(Inf, Inf), bootstrap = FALSE))
+  expect_equal(summary(cens)$model$ci_type, "profile likelihood")
+  expect_equal(summary(cens)$coefficients, summary(known)$coefficients, tolerance = 1e-6)
+})
+
+test_that("fits without a linear estimand or finite grid fall back", {
+  set.seed(6)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(a = 2.2))))$model$ci_type)
+  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = Inf))))$model$ci_type)
+})
+
+test_that("estimate helpers return profile intervals without a bootstrap", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = FALSE))
+  tab <- summary(fit, all = TRUE)$coefficients
+  expect_equal(unlist(EDR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["EDR", "l.CI"], u.CI = tab["EDR", "u.CI"]))
+  expect_equal(unlist(ERR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["ERR", "l.CI"], u.CI = tab["ERR", "u.CI"]))
+  expect_equal(unlist(Soric(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["Soric FDR", "l.CI"], u.CI = tab["Soric FDR", "u.CI"]))
+})

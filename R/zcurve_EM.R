@@ -403,12 +403,20 @@ NULL
     return(NULL)
   if(!is.null(control$sigma) && any(control$sigma != 1))
     return(NULL)
+  # The quarter grid needs a finite upper cutoff, and ERR and EDR are linear in the
+  # weights only when the fitting cutoff a is the significance cutoff.
+  if(!is.finite(control$b) || !isTRUE(all.equal(control$a, stats::qnorm(control$sig_level/2, lower.tail = FALSE))))
+    return(NULL)
+
+  # Censored intervals starting at b are known to lie above it.
+  x <- object$data
+  x[object$tail_at_b] <- Inf
 
   mu     <- seq(0, control$b, by = .25)
   power2 <- c(z_to_power(mu, alpha = control$sig_level), 1)
   power1 <- c(z_to_power(mu, alpha = control$sig_level, two.sided = FALSE), 1)
   coef   <- cbind(EDR = 1 / power2, ERR = (power1^2 + (power2 - power1)^2) / power2)
-  fit    <- .zcurve_EM_profile_RCpp(x = object$data, mu = mu, a = control$a, b = control$b,
+  fit    <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = control$a, b = control$b,
                                     coef = coef, cutoff = stats::qchisq(conf.level, 1),
                                     tol = 1e-6, max_iter = 1000L)
   # 1/EDR is the linear target, so its bounds swap.

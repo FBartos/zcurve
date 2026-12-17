@@ -1183,11 +1183,24 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
     const double scale = max(abs(c));
     NumericVector tilt(M), mass = clone(mle);
     auto gap = [&](double ls) {  // Q at the tilted optimum minus the bound; decreasing in ls
-      for (int k = 0; k < M; ++k) tilt[k] = std::exp(ls) * c[k] / scale;
+      const double s = std::exp(ls);
+      for (int k = 0; k < M; ++k) tilt[k] = s * c[k] / scale;
       return maximize_tilted(mass, tilt, density, weight, n, tol, max_iter) - Q_bound;
     };
     double lo = std::log(1e-8 * n), hi = std::log(1e4 * n);
-    if (gap(hi) >= 0) { at = clone(mass); return sum(mass * c); }  // the target's bound lies inside the region
+    // Raise the tilt until the bound binds. If it never binds, the target's extreme
+    // lies inside the region: stop once the target stops moving.
+    double previous = R_PosInf;
+    while (gap(hi) >= 0) {
+      const double value = sum(mass * c);
+      if (hi > std::log(1e16 * n) || std::abs(value - previous) <= 1e-12 * std::max(1.0, std::abs(value))) {
+        at = clone(mass);
+        return value;
+      }
+      previous = value;
+      lo = hi;
+      hi += std::log(1e3);
+    }
     mass = clone(mle);
     double g_lo = gap(lo), g_hi = gap(hi);
     if (g_lo <= 0) { at = clone(mle); return sum(mle * c); }  // only with a degenerate cutoff

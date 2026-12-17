@@ -184,7 +184,7 @@ ERR   <- function(object, round.coef = 3){
   val <- list()
   val[["Estimate"]] <- sum["ERR",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["ERR", "l.CI"]
     val[["u.CI"]] <- sum["ERR", "u.CI"]
   }
@@ -204,7 +204,7 @@ EDR   <- function(object, round.coef = 3){
   val <- list()
   val[["Estimate"]] <- sum["EDR",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["EDR", "l.CI"]
     val[["u.CI"]] <- sum["EDR", "u.CI"]
   }
@@ -242,7 +242,7 @@ Soric <- function(object, round.coef = 3){
   val <- list()
   val[["Estimate"]] <- sum["Soric FDR",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["Soric FDR", "l.CI"]
     val[["u.CI"]] <- sum["Soric FDR", "u.CI"]
   }
@@ -262,7 +262,7 @@ file_drawer_ration <- function(object, round.coef = 3){
   val <- list()
   val[["Estimate"]] <- sum["File Drawer R",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["File Drawer R", "l.CI"]
     val[["u.CI"]] <- sum["File Drawer R", "u.CI"]
   }
@@ -282,7 +282,7 @@ expected_n         <- function(object, round.coef = 0){
   val <- list()
   val[["Estimate"]] <- sum["Expected N",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["Expected N", "l.CI"]
     val[["u.CI"]] <- sum["Expected N", "u.CI"]
   }
@@ -302,7 +302,7 @@ missing_n          <- function(object, round.coef = 0){
   val <- list()
   val[["Estimate"]] <- sum["Missing N",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["Missing N", "l.CI"]
     val[["u.CI"]] <- sum["Missing N", "u.CI"]
   }
