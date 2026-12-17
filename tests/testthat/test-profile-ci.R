@@ -261,4 +261,12 @@ test_that("articles with identical results fall back to the cluster bootstrap", 
   # Codex review: identical article score totals give a zero sandwich and zero-width intervals.
   z <- rep(c(2.01, 4.5), 10)
   expect_null(clustered_profile(z, rep(1:10, each = 2)))
+  expect_null(clustered_profile(rep(2.01, 10), 1:10))  # single active component
+})
+
+test_that("results without an article ID count as separate articles", {
+  set.seed(16)
+  z  <- simulate_z(60, c(0, 2, 4), c(.5, .35, .15))
+  id <- c(rep(1:20, each = 2), rep(NA, 20))
+  expect_equal(unclass(clustered_profile(z, id)), unclass(clustered_profile(z, c(rep(1:20, each = 2), 21:40))))
 })

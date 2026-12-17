@@ -454,7 +454,10 @@ NULL
   b   <- control$b
   sig <- x > a
   x   <- x[sig]
-  id  <- match(id[sig], unique(id[sig]))
+  id  <- id[sig]
+  # a result without an article ID is its own article
+  id  <- ifelse(is.na(id), paste0("\001", seq_along(id)), as.character(id))
+  id  <- match(id, unique(id))
   if(max(id) < 2)
     return(NULL)
   # Simulations: with one article holding 40% or more of the significant results, worst-case
@@ -516,7 +519,7 @@ NULL
     u   <- drop(R %*% crossprod(V, crossprod(contrast, c[active])))  # influence of each result
     U   <- drop(rowsum(u, id, reorder = FALSE))
     S   <- G / (G - 1) * sum((U - mean(U))^2) / sum(u^2)
-    if(vertex)
+    if(vertex && S > 0)
       S <- max(S, 1)
     c(S = S, df = .bell_mccaffrey_df(U, rowsum(u * R, id, reorder = FALSE), R_g))
   })
