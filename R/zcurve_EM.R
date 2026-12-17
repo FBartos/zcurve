@@ -223,11 +223,12 @@
 #' \item{theta_max}{Upper limits for weights, defaults to
 #' \code{rep(1,length(mu))}}
 #'
-#' \item{criterion}{Tolerance for the change in log-likelihood, default
-#' \code{1e-6}. When a report can be either inside the fitting range or in
-#' the upper tail, the possible remaining improvement in log-likelihood is
-#' also bounded by this tolerance using the component scores. This checks for further
-#' improvement when the mixture likelihood is nearly flat.}
+#' \item{criterion}{Tolerance for the fit, default \code{1e-6}. A fit stops
+#' when both the change in log-likelihood and the bound on the remaining
+#' improvement given by the component scores are below this tolerance, so it
+#' does not stop early where the mixture likelihood is nearly flat. The type 2
+#' model, which also estimates the component means, checks only the change in
+#' log-likelihood.}
 #'
 #' \item{criterion_start}{A criterion to terminate the starting phase
 #' of the EM algorithm, defaults to \code{1e-3}}

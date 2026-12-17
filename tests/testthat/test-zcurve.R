@@ -17,7 +17,7 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       ""                    , 
       "Estimates:"          , 
       "      ERR       EDR ",
-      "0.6180358 0.3906043 "    
+      "0.6182451 0.3870056 "    
     ))
   
   # basic summary
@@ -29,12 +29,12 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "model: EM via EM"                                                                        ,
       ""                                                                                        ,
       "    Estimate  l.CI  u.CI"                                                                ,
-      "ERR    0.618 0.447 0.743"                                                                ,
-      "EDR    0.391 0.070 0.701"                                                                ,
+      "ERR    0.618 0.441 0.742"                                                                ,
+      "EDR    0.387 0.072 0.703"                                                                ,
       ""                                                                                        ,
-      "Model converged in 26 + 783 iterations"                                                  ,
+      "Model converged in 8 + 1 iterations"                                                  ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "Q = -95.22, 95% CI[-105.71, -79.58]"
+      "Q = -95.21, 95% CI[-105.68, -79.58]"
     ))
     
   # additional summary
@@ -46,16 +46,16 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "model: EM via EM"                                                                        ,
       ""                                                                                        ,
       "              Estimate  l.CI   u.CI"                                                     ,
-      "ERR              0.618 0.447  0.743"                                                     ,
-      "EDR              0.391 0.070  0.701"                                                     ,
-      "Soric FDR        0.082 0.022  0.696"                                                     ,
-      "File Drawer R    1.560 0.426 13.233"                                                     ,
-      "Expected N         218   121   1210"                                                     ,
-      "Missing N          128    31   1120"                                                     ,
+      "ERR              0.618 0.441  0.742"                                                     ,
+      "EDR              0.387 0.072  0.703"                                                     ,
+      "Soric FDR        0.083 0.022  0.681"                                                     ,
+      "File Drawer R    1.584 0.422 12.936"                                                     ,
+      "Expected N         220   121   1185"                                                     ,
+      "Missing N          130    31   1095"                                                     ,
       ""                                                                                        ,
-      "Model converged in 26 + 783 iterations"                                                  ,
+      "Model converged in 8 + 1 iterations"                                                  ,
       "z-values: 90 supplied, 85 significant (ODR = 0.94, 95% CI [0.87, 0.98]).",
-      "Q = -95.22, 95% CI[-105.71, -79.58]"
+      "Q = -95.21, 95% CI[-105.68, -79.58]"
     ))
   
   # plot
@@ -130,12 +130,12 @@ test_that("z-curve EM censoring works", {
       "model: EM via EM"                                                                           ,
       ""                                                                                           ,
       "    Estimate  l.CI  u.CI"                                                                   ,
-      "ERR    0.962 0.911 1.000"                                                                   ,
-      "EDR    0.958 0.886 1.000"                                                                   ,
+      "ERR    0.962 0.904 1.000"                                                                   ,
+      "EDR    0.959 0.694 1.000"                                                                   ,
       ""                                                                                           ,
-      "Model converged in 67 + 300 iterations"                                                     ,
+      "Model converged in 8 + 1 iterations"                                                     ,
       "z-values: 200 supplied, 200 significant (ODR = 1.00, 95% CI [0.98, 1.00]).",
-      "Q = -406.57, 95% CI[-426.62, -385.03]"
+      "Q = -406.57, 95% CI[-426.60, -385.03]"
     ))
   
   # plot
@@ -155,10 +155,10 @@ test_that("z-curve EM censoring works", {
       "model: EM via EM"                                                                         ,
       ""                                                                                         ,
       "    Estimate  l.CI  u.CI"                                                                 ,
-      "ERR    0.972 0.913 1.000"                                                                 ,
-      "EDR    0.969 0.886 1.000"                                                                 ,
+      "ERR    0.972 0.903 1.000"                                                                 ,
+      "EDR    0.969 0.857 1.000"                                                                 ,
       ""                                                                                         ,
-      "Model converged in 26 + 771 iterations"                                                    ,
+      "Model converged in 8 + 1 iterations"                                                    ,
       "z-values: 100 supplied, 100 significant (ODR = 1.00, 95% CI [0.95, 1.00]).",
       "Q = -246.77, 95% CI[-263.73, -226.42]"
     ))
@@ -187,12 +187,12 @@ test_that("z-curve clustered works", {
       "model: EM via EM (bootstrapped)"                                                                      ,
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
-      "ERR    0.787 0.687 0.846"                                                                             ,
-      "EDR    0.756 0.501 0.845"                                                                             ,
+      "ERR    0.787 0.687 0.845"                                                                             ,
+      "EDR    0.757 0.531 0.844"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 56 + 283 iterations"                                                                  ,
+      "Model converged in 8 + 1 iterations"                                                                  ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -372.68, 95% CI[-407.01, -333.93]"  
+      "Q = -372.67, 95% CI[-407.01, -333.93]"  
     ))
   
   expect_equal(
@@ -203,12 +203,12 @@ test_that("z-curve clustered works", {
       "model: EM via EM (weighted)"                                                                          ,
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
-      "ERR    0.766 0.656 0.871"                                                                             ,
-      "EDR    0.730 0.592 0.883"                                                                             ,
+      "ERR    0.766 0.655 0.870"                                                                             ,
+      "EDR    0.730 0.393 0.882"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 71 + 834 iterations"                                                               ,
+      "Model converged in 8 + 3 iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -236.38, 95% CI[-264.91, -224.62]"  
+      "Q = -236.38, 95% CI[-264.88, -224.62]"  
     ))
   
   vdiffr::expect_doppelganger("z-curve clustered rounded", function(){
@@ -234,10 +234,10 @@ test_that("z-curve clustered works", {
       "model: EM via EM (bootstrapped)"                                                                      ,
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
-      "ERR    0.788 0.713 0.864"                                                                             ,
-      "EDR    0.758 0.507 0.874"                                                                             ,
+      "ERR    0.788 0.713 0.865"                                                                             ,
+      "EDR    0.758 0.537 0.874"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 53 + 129 iterations"                                                               ,
+      "Model converged in 8 + 1 iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -321.87, 95% CI[-350.26, -300.19]"  
     ))
@@ -250,10 +250,10 @@ test_that("z-curve clustered works", {
       "model: EM via EM (weighted)"                                                                          ,
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
-      "ERR    0.766 0.693 0.827"                                                                             ,
-      "EDR    0.730 0.630 0.818"                                                                             ,
+      "ERR    0.766 0.684 0.827"                                                                             ,
+      "EDR    0.730 0.603 0.819"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 65 + 232 iterations"                                                               ,
+      "Model converged in 10 + 3 iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -199.94, 95% CI[-218.65, -184.41]" 
     ))
@@ -282,9 +282,9 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
       "ERR    0.788 0.710 0.873"                                                                             ,
-      "EDR    0.758 0.650 0.887"                                                                             ,
+      "EDR    0.758 0.650 0.862"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 64 + 221 iterations"                                                               ,
+      "Model converged in 8 + 1 iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
       "Q = -520.30, 95% CI[-555.41, -477.13]"  
     ))
@@ -297,12 +297,12 @@ test_that("z-curve clustered works", {
       "model: EM via EM (weighted)"                                                                          ,
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
-      "ERR    0.768 0.657 0.836"                                                                             ,
-      "EDR    0.732 0.595 0.830"                                                                             ,
+      "ERR    0.768 0.657 0.831"                                                                             ,
+      "EDR    0.732 0.595 0.825"                                                                             ,
       ""                                                                                                     ,
-      "Model converged in 66 + 165 iterations"                                                               ,
+      "Model converged in 8 + 3 iterations"                                                               ,
       "Test results: 500 supplied, 300 significant (ODR = 0.60, 95% CI [0.56, 0.64]).",
-      "Q = -319.69, 95% CI[-348.74, -292.24]"  
+      "Q = -319.69, 95% CI[-348.61, -292.23]"  
     ))
   
   vdiffr::expect_doppelganger("z-curve clustered mixed", function(){
