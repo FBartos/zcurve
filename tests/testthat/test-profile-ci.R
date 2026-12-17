@@ -262,6 +262,8 @@ test_that("articles with identical results fall back to the cluster bootstrap", 
   z <- rep(c(2.01, 4.5), 10)
   expect_null(clustered_profile(z, rep(1:10, each = 2)))
   expect_null(clustered_profile(rep(2.01, 10), 1:10))  # single active component
+  expect_null(clustered_profile(c(rep(c(2.01, 4.5), 5), rep(c(4.5, 2.01), 5)), rep(1:10, each = 2)))  # permuted
+  expect_warning(expect_null(clustered_profile(c(2.5, 3, 4), c(1, 1, 1))), "100%")
 })
 
 test_that("results without an article ID count as separate articles", {

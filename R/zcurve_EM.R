@@ -458,8 +458,6 @@ NULL
   # a result without an article ID is its own article
   id  <- ifelse(is.na(id), paste0("\001", seq_along(id)), as.character(id))
   id  <- match(id, unique(id))
-  if(max(id) < 2)
-    return(NULL)
   # Simulations: with one article holding 40% or more of the significant results, worst-case
   # coverage of these intervals fell to 86-92%; below that it stayed near nominal.
   share <- max(tabulate(id)) / length(id)
@@ -467,6 +465,8 @@ NULL
     warning(sprintf(paste0("One article contributes %.0f%% of the significant results. ",
                            "Cluster-robust intervals can undercover when a single article dominates."), 100 * share),
             call. = FALSE)
+  if(max(id) < 2)
+    return(NULL)
 
   # profile maximum only (no targets)
   fit <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, 0, drop = FALSE],
@@ -474,7 +474,7 @@ NULL
   adj <- .profile_cluster_adjustment(x, id, mu, a, b, fit$weights, coef)
   cutoff <- stats::qf(conf.level, 1, pmax(adj["df", ], 1)) * adj["S", ]
   # e.g. articles with identical score totals: no usable sandwich, keep the bootstrap
-  if(!all(is.finite(cutoff) & cutoff > 0))
+  if(!all(is.finite(cutoff) & adj["S", ] > 1e-8))
     return(NULL)
 
   ci <- sapply(1:2, function(j){
