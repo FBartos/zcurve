@@ -9,7 +9,9 @@
 #' and \code{"b"} for a cluster bootstrap where clusters are resampled with 
 #' replacement (keeping all of their test statistics) to estimate the CI.
 #' The CI for \code{"w"} is also obtained with a cluster bootstrap that
-#' resamples clusters with replacement.
+#' resamples clusters with replacement. For \code{"b"}, [summary.zcurve()]
+#' reports cluster-robust profile likelihood intervals where they are available
+#' (exact z-scores, no censoring) and the cluster bootstrap intervals otherwise.
 #' Censored reports use the same tail allocation as in [zcurve()]. For method
 #' \code{"w"}, article size counts all precise reports and all censoring
 #' intervals whose lower z bound reaches the start of the fitting range.

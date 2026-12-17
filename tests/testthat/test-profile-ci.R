@@ -192,3 +192,56 @@ test_that("very strict significance cutoffs fall back to the bootstrap", {
   expect_null(zcurve:::.zcurve_EM_profile(fit))
   expect_equal(summary(fit)$model$ci_type, "bootstrap")
 })
+
+clustered_profile <- function(z, id, conf.level = .95)
+  zcurve:::.zcurve_EM_profile_clustered(z, id, quarter, list(a = stats::qnorm(.975), b = 6), rate_coef(), conf.level)
+
+test_that("copying every result within its article leaves cluster-robust intervals unchanged", {
+  # Five exact copies multiply the profile statistic and the sandwich design effect by five
+  # and leave the Bell-McCaffrey df unchanged, so the endpoints must not move.
+  set.seed(11)
+  z <- simulate_z(60, c(0, 2, 4), c(.5, .35, .15))
+  single <- clustered_profile(z, seq_along(z))
+  copied <- clustered_profile(rep(z, each = 5), rep(seq_along(z), each = 5))
+  expect_equal(unclass(copied)[, 1:2], unclass(single)[, 1:2], tolerance = 1e-4)
+  expect_equal(attr(copied, "cluster")["S", ], 5 * attr(single, "cluster")["S", ], tolerance = 1e-6)
+  expect_equal(attr(copied, "cluster")["df", ], attr(single, "cluster")["df", ], tolerance = 1e-6)
+})
+
+test_that("one result per article gives intervals close to the unclustered profile", {
+  set.seed(12)
+  z <- simulate_z(300, c(0, 1, 3), c(.6, .3, .1))
+  plain <- zcurve:::.zcurve_EM_profile_RCpp(z, quarter, stats::qnorm(.975), 6, rate_coef(),
+                                            stats::qchisq(.95, 1), 1e-6, 1000L)
+  plain <- rbind(ERR = c(plain$lower[2], plain$upper[2]), EDR = 1 / c(plain$upper[1], plain$lower[1]))
+  robust <- clustered_profile(z, seq_along(z))
+  adj <- attr(robust, "cluster")
+  expect_true(all(abs(adj["S", ] - 1) < .25))
+  expect_true(all(adj["df", ] > 100))
+  width <- (robust[, 2] - robust[, 1]) / (plain[, 2] - plain[, 1])
+  expect_true(all(width > .85 & width < 1.2))
+})
+
+test_that("cluster bootstrap fits report cluster-robust profile intervals, weighted fits the bootstrap", {
+  set.seed(13)
+  a  <- stats::qnorm(.975)
+  ng <- rep(2:3, each = 10)
+  m  <- rep(sample(c(0, 2, 4), 20, TRUE, c(.5, .35, .15) * stats::pnorm(c(0, 2, 4) - a)), ng)
+  z  <- m + stats::qnorm(stats::runif(length(m)) * stats::pnorm(m - a), lower.tail = FALSE)
+  dat <- zcurve_data(sprintf("z = %.5f", z), id = rep(seq_along(ng), ng))
+  fit_b <- suppressWarnings(zcurve_clustered(dat, method = "b", bootstrap = 20))
+  s <- summary(fit_b)
+  expect_equal(s$model$ci_type, "cluster-robust profile likelihood")
+  expect_true(all(s$coefficients[, "l.CI"] <= s$coefficients[, "Estimate"] + 1e-4))
+  expect_true(all(s$coefficients[, "u.CI"] >= s$coefficients[, "Estimate"] - 1e-4))
+  fit_w <- suppressWarnings(zcurve_clustered(dat, method = "w", bootstrap = 20))
+  expect_equal(summary(fit_w)$model$ci_type, "bootstrap")
+})
+
+test_that("a dominant article triggers a warning", {
+  set.seed(14)
+  z  <- simulate_z(50, c(0, 2, 4), c(.5, .35, .15))
+  id <- c(rep(1, 20), 2:31)
+  expect_warning(clustered_profile(z, id), "40%")
+  expect_silent(clustered_profile(z, seq_along(z)))
+})

@@ -269,13 +269,13 @@ test_that("z-curve clustered works", {
       "model: EM via EM (bootstrapped)"                                                                      ,
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
-      "ERR    0.788 0.713 0.865"                                                                             ,
-      "EDR    0.758 0.537 0.874"                                                                             ,
+      "ERR    0.788 0.720 0.846"                                                                             ,
+      "EDR    0.758 0.352 0.845"                                                                             ,
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",
       "Q = -321.87, 95% CI[-350.26, -300.19]",
-      "ERR and EDR 95% CIs: bootstrap."
+      "ERR and EDR 95% CIs: cluster-robust profile likelihood."
     ))
   
   expect_equal(

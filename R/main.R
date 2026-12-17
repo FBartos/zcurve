@@ -384,14 +384,26 @@ print.zcurve         <- function(x, ...){
 #' \code{b} as its own component. It is available for EM fits of exact z-scores
 #' with fixed component means on that grid, unit standard deviations, the default
 #' fitting cutoff \code{a} (up to 5) and a finite \code{b} up to 14.75, and does not need
-#' bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
-#' bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.
+#' bootstrap samples. Cluster bootstrap fits from \code{zcurve_clustered(method = "b")}
+#' get cluster-robust profile intervals (see Details). Other fits, and
+#' \code{ci = "bootstrap"}, use percentile bootstrap intervals widened by
+#' \code{ERR.adj} and \code{EDR.adj}.
 #' @param ... Additional arguments
 #'
 #' @details Profile intervals contain every rate whose constrained fit lowers the
 #' log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
 #' a finer grid of component means than the point estimate, so an interval can, in
 #' rare cases, exclude the estimate reported beside it.
+#'
+#' For clustered fits the likelihood still treats results as independent, so the
+#' cutoff is adjusted for each rate. It is multiplied by an article-level sandwich
+#' design effect along that rate, computed on the components with positive fitted
+#' weight, and \code{qchisq(conf.level, 1)} is replaced by \code{qf(conf.level, 1, df)}.
+#' The degrees of freedom \code{df} are those of Bell and McCaffrey for that sandwich,
+#' under a working model in which results within an article are perfectly correlated.
+#' The intervals target the rates of the significant results (each result counts once),
+#' as the point estimate does. They can undercover when one article dominates, so a
+#' warning is given when one article contributes 40% or more of the significant results.
 #'
 #' @return Summary of a z-curve object
 #' 
@@ -454,7 +466,7 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
     
     profile_CI <- if(ci == "profile") .zcurve_EM_profile(object, conf.level) else NULL
     if(!is.null(profile_CI)){
-      ci_type <- "profile likelihood"
+      ci_type <- if(is.null(attr(profile_CI, "cluster"))) "profile likelihood" else "cluster-robust profile likelihood"
       l.CI <- profile_CI[, 1]
       u.CI <- profile_CI[, 2]
     }else if(!is.null(object$boot)){
