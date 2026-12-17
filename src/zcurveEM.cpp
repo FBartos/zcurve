@@ -1190,21 +1190,25 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
       return maximize_tilted(mass, tilt, density, weight, n, tol, max_iter) - Q_bound;
     };
     double lo = std::log(1e-8 * n), hi = std::log(1e4 * n);
-    // Raise the tilt until the bound binds. Equal weights at two tilts do not show that
-    // a larger tilt leaves them optimal, so keep raising up to a tilt at which the target
-    // dominates any attainable log-likelihood; if the bound still does not bind there,
-    // the target's extreme lies inside the region.
+    // Raise the tilt until the bound binds. Over the whole simplex the target is smallest
+    // at the vertex with the smallest coefficient, so if the weights reach that value
+    // inside the region it is the endpoint. Otherwise the optimum approaches that vertex
+    // as the tilt grows, and the bound eventually binds.
+    const double extreme = min(c);
     while (gap(hi) >= 0) {
-      if (hi > std::log(1e16 * n)) {
+      const double value = sum(mass * c);
+      if (value <= extreme + 1e-12 * std::max(1.0, std::abs(extreme)) || hi > std::log(1e280)) {
         at = clone(mass);
-        return sum(mass * c);
+        return value;
       }
       lo = hi;
       hi += std::log(1e3);
     }
     mass = clone(mle);
     double g_lo = gap(lo), g_hi = gap(hi);
-    if (g_lo <= 0) { at = clone(mle); return sum(mle * c); }  // only with a degenerate cutoff
+    // A tiny likelihood budget can make even the smallest tilt overshoot: go lower.
+    for (int it = 0; g_lo <= 0 && it < 40; ++it) { hi = lo; g_hi = g_lo; lo -= std::log(1e3); mass = clone(mle); g_lo = gap(lo); }
+    if (g_lo <= 0) { at = clone(mle); return sum(mle * c); }
     // Illinois regula falsi on log s.
     int side = 0;
     for (int it = 0; it < 200 && hi - lo > 1e-12; ++it) {

@@ -174,3 +174,13 @@ test_that("small confidence levels give intervals around the estimate", {
   expect_gt(fit$upper[2], fit$estimate[2] + .01)
   expect_equal(fit$Q - loglik(rep(2.820989, 10), x), stats::qchisq(.002, 1) / 2, tolerance = 1e-3)
 })
+
+test_that("endpoints are verified when coefficients span many orders of magnitude", {
+  # Codex review: a = 9 makes 1/power range over ~1e19, so the normalized tilt is weak.
+  alpha <- 2 * stats::pnorm(-9)
+  mu <- seq(0, 14.75, by = .25)
+  fit <- zcurve:::.zcurve_EM_profile_RCpp(rep(10.5, 10), mu, 9, 14.75, rate_coef(mu, alpha),
+                                          stats::qchisq(.95, 1), 1e-6, 1000L)
+  expect_gt(1 / fit$lower[1], .95)
+})
+
