@@ -66,8 +66,10 @@ test_that("z-curve EM can be fitted and reproduces OSC results", {
       "Q = -95.21, 95% CI[-105.68, -79.58]"
     ))
   
-  # plot
-  skip_on_os("mac")
+  # plot: the converged fit stops at a 1e-6 score bound, so the last plotted
+  # digit can differ between platforms and -O0 coverage builds; compare on Linux
+  skip_on_os(c("mac", "windows"))
+  skip_on_covr()
   vdiffr::expect_doppelganger("z-curve EM", function()plot(fit.EM, main = "OSC (with EM)", annotation = TRUE, CI = TRUE))
   vdiffr::expect_doppelganger("z-curve EM (ggplot)", suppressWarnings(plot(fit.EM, main = "OSC (with EM)", annotation = TRUE, CI = TRUE, plot_type = "ggplot")))
 
