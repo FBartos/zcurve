@@ -245,3 +245,20 @@ test_that("a dominant article triggers a warning", {
   expect_warning(clustered_profile(z, id), "40%")
   expect_silent(clustered_profile(z, seq_along(z)))
 })
+
+test_that("the low-rank Bell-McCaffrey df matches the dense computation", {
+  set.seed(15)
+  for (G in c(3, 12, 40)) {
+    U <- rnorm(G); A <- matrix(rnorm(G * 4), G); R_g <- matrix(rnorm(G * 4), G)
+    BZ <- diag(U, G) - A %*% t(R_g)
+    BZ <- sweep(BZ, 2, colMeans(BZ))
+    K  <- tcrossprod(BZ)
+    expect_equal(zcurve:::.bell_mccaffrey_df(U, A, R_g), sum(diag(K))^2 / sum(K^2), tolerance = 1e-10)
+  }
+})
+
+test_that("articles with identical results fall back to the cluster bootstrap", {
+  # Codex review: identical article score totals give a zero sandwich and zero-width intervals.
+  z <- rep(c(2.01, 4.5), 10)
+  expect_null(clustered_profile(z, rep(1:10, each = 2)))
+})

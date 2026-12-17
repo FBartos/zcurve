@@ -470,6 +470,9 @@ NULL
                                  cutoff = stats::qchisq(conf.level, 1), tol = 1e-6, max_iter = 1000L)
   adj <- .profile_cluster_adjustment(x, id, mu, a, b, fit$weights, coef)
   cutoff <- stats::qf(conf.level, 1, pmax(adj["df", ], 1)) * adj["S", ]
+  # e.g. articles with identical score totals: no usable sandwich, keep the bootstrap
+  if(!all(is.finite(cutoff) & cutoff > 0))
+    return(NULL)
 
   ci <- sapply(1:2, function(j){
     f <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, j, drop = FALSE],
@@ -494,8 +497,11 @@ NULL
 
   # Scores of the active weights in a basis of directions that keep sum(w) = 1, whitened by
   # the outer-product information so that crossprod(R) is the identity.
+  # At a vertex (one positive weight) the active face has no free direction: use all
+  # components and do not let the design effect fall below one (see S below).
   active <- which(w > 1e-6)
-  if(length(active) < 2)
+  vertex <- length(active) < 2
+  if(vertex)
     active <- seq_along(w)
   d        <- length(active)
   contrast <- qr.Q(qr(cbind(1, diag(d)[, -d, drop = FALSE])))[, -1, drop = FALSE]
@@ -510,10 +516,26 @@ NULL
     u   <- drop(R %*% crossprod(V, crossprod(contrast, c[active])))  # influence of each result
     U   <- drop(rowsum(u, id, reorder = FALSE))
     S   <- G / (G - 1) * sum((U - mean(U))^2) / sum(u^2)
-    # (C Z' diag(u) (I - R R') Z): centred article sums of the projected influences
-    BZ  <- diag(U, G) - rowsum(u * R, id, reorder = FALSE) %*% t(R_g)
-    BZ  <- sweep(BZ, 2, colMeans(BZ))
-    K   <- tcrossprod(BZ)
-    c(S = S, df = sum(diag(K))^2 / sum(K^2))
+    if(vertex)
+      S <- max(S, 1)
+    c(S = S, df = .bell_mccaffrey_df(U, rowsum(u * R, id, reorder = FALSE), R_g))
   })
+}
+
+# Satterthwaite df tr(K)^2 / tr(K^2) of K = C M M' C, where M = diag(U) - A t(R_g) and C
+# centres over articles. K is a diagonal plus a low-rank matrix, so this avoids G x G products.
+.bell_mccaffrey_df <- function(U, A, R_g){
+  G  <- length(U)
+  d  <- U^2
+  # M M' = diag(d) + P0 Q0'
+  P0 <- cbind(-U * R_g, -A, A %*% crossprod(R_g))
+  Q0 <- cbind(A, U * R_g, A)
+  centre <- function(X) sweep(X, 2, colMeans(X))
+  # C diag(d) C = diag(d) - d 1'/G - 1 d'/G + sum(d)/G^2 1 1'
+  one <- rep(1, G)
+  P  <- cbind(d, one, one * sum(d) / G^2, centre(P0))
+  Q  <- cbind(-one / G, -d / G, one, centre(Q0))
+  trK  <- sum(d) + sum(P * Q)
+  trK2 <- sum(d^2) + 2 * sum(d * rowSums(P * Q)) + sum(crossprod(P) * crossprod(Q))
+  trK^2 / trK2
 }
