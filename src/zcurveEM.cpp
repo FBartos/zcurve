@@ -1071,7 +1071,7 @@ List zcurve_EMc_boot_fast_w_RCpp(NumericVector x, NumericVector x_w, NumericVect
 // and any zero mass whose tilted score exceeds the current multiplier. Concavity makes
 // the largest tilted score minus the multiplier a bound on the remaining gain in F.
 double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const NumericMatrix& density,
-                       const NumericVector& weight, int n, double tol, int max_iter) {
+                       const NumericVector& weight, int n, double tol, int max_iter, double crawl_gap) {
   const int M = mass.size();
   NumericVector score(M), no_score(0);
   auto F = [&](const NumericVector& m, NumericVector sc) {
@@ -1081,10 +1081,12 @@ double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const Num
   };
   double Fv = F(mass, score);
   for (int iter = 0; iter < max_iter; ++iter) {
+    const double F_start = Fv;
     std::vector<double> g(M);
     double nu = 0, top = R_NegInf;
     for (int k = 0; k < M; ++k) { g[k] = score[k] - tilt[k]; nu += mass[k] * g[k]; top = std::max(top, g[k]); }
     if (top - nu <= tol) break;
+    const bool near = top - nu <= crawl_gap;  // remaining gain in F is at most the gap
     bool moved = false;
     // Newton step on the free face: [H 1; 1' 0] [d; -nu] = [-g; 0].
     std::vector<int> free;
@@ -1142,6 +1144,8 @@ double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const Num
     }
     if (!moved) break;  // no update raises F in double precision
     Fv = F(mass, score);
+    // A crawl along a flat ridge: gains far below the tolerance cannot move an endpoint.
+    if (near && Fv - F_start < 1e-3 * tol) break;
   }
   return mixture_loglik(density, weight, n, mass, no_score);
 }
@@ -1174,7 +1178,9 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
   // Resolve the likelihood well inside the permitted drop, also for small levels.
   tol = std::min(tol, cutoff / 2 * 1e-4);
   NumericVector mle(M, 1.0 / M), zero(M);
-  const double Q_max = maximize_tilted(mle, zero, density, weight, n, tol, max_iter);
+  // Stop a crawl once the remaining gain is a negligible part of the likelihood budget.
+  const double crawl_gap = cutoff / 2 * 1e-3;
+  const double Q_max = maximize_tilted(mle, zero, density, weight, n, tol, max_iter, crawl_gap);
   const double Q_bound = Q_max - cutoff / 2;
   NumericVector est(coef.ncol()), lower(coef.ncol()), upper(coef.ncol());
   NumericMatrix lower_w(M, coef.ncol()), upper_w(M, coef.ncol());
@@ -1187,7 +1193,7 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
     auto gap = [&](double ls) {  // Q at the tilted optimum minus the bound; decreasing in ls
       const double s = std::exp(ls);
       for (int k = 0; k < M; ++k) tilt[k] = s * c[k] / scale;
-      return maximize_tilted(mass, tilt, density, weight, n, tol, max_iter) - Q_bound;
+      return maximize_tilted(mass, tilt, density, weight, n, tol, max_iter, crawl_gap) - Q_bound;
     };
     double lo = std::log(1e-8 * n), hi = std::log(1e4 * n);
     // Raise the tilt until the bound binds. Over the whole simplex the target is smallest

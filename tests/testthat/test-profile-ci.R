@@ -69,7 +69,7 @@ test_that("summary reports profile intervals for exact-score EM fits", {
   expect_true(all(s80[, "u.CI"] <= s95$coefficients[, "u.CI"] & s95$coefficients[, "u.CI"] <= s99[, "u.CI"]))
   # no bootstrap is needed, and p-values give the same interval
   fit_p <- suppressWarnings(zcurve(p = 2 * stats::pnorm(-z), bootstrap = FALSE))
-  expect_equal(summary(fit_p)$coefficients, s95$coefficients)
+  expect_equal(summary(fit_p)$coefficients, s95$coefficients, tolerance = 1e-5)  # separate EM fits
   # derived quantities follow the EDR interval
   all_tab <- summary(fit, all = TRUE)$coefficients
   expect_equal(unname(all_tab["Soric FDR", "u.CI"]),
@@ -116,7 +116,7 @@ test_that("intervals starting at b count as known high results", {
   known <- suppressWarnings(zcurve(z = c(z, 7, 8), bootstrap = FALSE))
   cens  <- suppressWarnings(zcurve(z = z, z.lb = c(6, 6), z.ub = c(Inf, Inf), bootstrap = FALSE))
   expect_equal(summary(cens)$model$ci_type, "profile likelihood")
-  expect_equal(summary(cens)$coefficients, summary(known)$coefficients, tolerance = 1e-6)
+  expect_equal(summary(cens)$coefficients, summary(known)$coefficients, tolerance = 1e-5)  # separate EM fits
 })
 
 test_that("fits without a linear estimand or finite grid fall back", {
