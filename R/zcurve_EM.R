@@ -262,7 +262,8 @@
 #' less on the seed.}
 #'
 #' \item{bank_seed}{Seed for the simulated populations, defaults to
-#' \code{101}. The user's random number state is not changed.}
+#' \code{101}. The averaging neither uses nor changes the user's random number
+#' state. The EM fit and its bootstrap still use it, as for other fits.}
 #'
 #' \item{ess}{Targeted draws stop when the average rests on at least this many
 #' effective populations, defaults to \code{1000}}

@@ -66,6 +66,8 @@
 .zcurve_average <- function(z, control){
   z      <- z[z > control$a]
   low    <- z[z <= control$b]
+  # reported scores often equal a bin edge: roundoff (e.g. in p-values) must not move them to another bin
+  for(edge in .average_edges) low <- .snap_z_cutoff(low, edge)
   bins   <- length(.average_edges) - 1
   counts <- tabulate(findInterval(low, .average_edges, all.inside = TRUE), bins)
   bank   <- .average_bank(control$bank_size, control$bank_seed)

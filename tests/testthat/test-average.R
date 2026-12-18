@@ -61,6 +61,15 @@ test_that("results above 6 have power 1 and exact cutoff values are kept", {
   expect_identical(average(c(z_mixed, .5))$average, average(z_mixed)$average)
 })
 
+test_that("scores on bin edges give the same estimates as z-scores and as p-values", {
+  z <- round(z_mixed[z_mixed < 6], 1)
+  z <- z[z > 1.96]
+  p <- 2 * pnorm(z, lower.tail = FALSE)
+  expect_false(all(qnorm(p / 2, lower.tail = FALSE) == z))
+  fit_p <- suppressWarnings(zcurve(p = p, bootstrap = FALSE, control = small))
+  expect_identical(fit_p$average, average(z)$average)
+})
+
 test_that("a capped fit with few effective populations warns", {
   ctrl <- zcurve:::.zcurve_average.control(zcurve:::.zcurve_EM.control(c(small, max_draws = 0)))
   expect_warning(zcurve:::.zcurve_average(rep(z_mixed, 20), ctrl), "Increase 'max_draws'")
