@@ -519,6 +519,9 @@ NULL
     u   <- drop(R %*% crossprod(V, crossprod(contrast, c[active])))  # influence of each result
     U   <- drop(rowsum(u, id, reorder = FALSE))
     S   <- G / (G - 1) * sum((U - mean(U))^2) / sum(u^2)
+    # influences that do not vary across results (e.g. identical scores) leave S as a ratio of roundoff
+    if(sum((u - mean(u))^2) <= 1e-10 * sum(u^2))
+      S <- 0
     if(vertex && S > 0)
       S <- max(S, 1)
     c(S = S, df = .bell_mccaffrey_df(U, rowsum(u * R, id, reorder = FALSE), R_g))
