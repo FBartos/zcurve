@@ -66,7 +66,47 @@ bootstrapping, defaults to \code{1.0} (i.e., N-out-of-N bootstrap)}
 
 \item{fit_reps}{A number of starting fits to get the initial
 position for the EM algorithm, defaults to \code{100}}
+
+\item{estimator}{How ERR and EDR are estimated. \code{"EM"}, the default,
+uses the fitted mixture. \code{"average"} uses the population average
+described below. \code{model = "EM"} does not reset this setting or the four
+that follow.}
+
+\item{bank_size}{Number of simulated populations for
+\code{estimator = "average"}, defaults to \code{500000} (about 0.14 GB,
+kept in memory for the session). Larger banks make the estimates depend
+less on the seed.}
+
+\item{bank_seed}{Seed for the simulated populations, defaults to
+\code{101}. The user's random number state is not changed.}
+
+\item{ess}{Targeted draws stop when the average rests on at least this many
+effective populations, defaults to \code{1000}}
+
+\item{max_draws}{Largest number of targeted draws, made in batches of 1000,
+defaults to \code{100000}. A warning is given when the limit is reached with
+fewer than 100 effective populations.}
 }
+}
+
+\section{Population average estimates}{
+
+The EM estimates are the rates of the single best-fitting mixture, although
+quite different populations can fit a small set of results almost equally
+well. \code{estimator = "average"} averages over such populations instead.
+Each simulated population has one to five effect sizes, with or without true
+null effects, and is weighted by the cube of its likelihood for the selected
+z-scores and by a prior that spreads the EDR over its whole range (a
+Beta(.5, .5) distribution on .05 to 1). Further populations are then drawn around those
+with the most weight. EDR is averaged on the logit scale and ERR
+arithmetically, with the same weights. As in the EM fit, results above
+\code{b} are assumed to have power 1.
+
+The fitted mixture is still used for the plotted curve, the component weights
+and the profile intervals of \code{\link[=summary.zcurve]{summary.zcurve()}}, which are widened where
+needed to include the estimate. Bootstrap intervals are not available for
+these estimates. The estimator requires exact, unclustered results and the
+default \code{sig_level}, \code{a}, \code{b}, \code{type} and \code{sigma}.
 }
 
 \examples{

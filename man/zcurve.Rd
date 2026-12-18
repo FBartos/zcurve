@@ -77,6 +77,10 @@ is split in proportion to its width on either side on the absolute z scale.
 This local uniformity approximation assigns half of a rounded observation
 centered at \code{b} to each side. Its two contributions stay together in
 bootstrap samples. The reported EM objective includes the tail probability.
+
+With \code{control = list(estimator = "average")}, ERR and EDR are averages over
+candidate populations instead of the rates of the single best-fitting mixture.
+See \link[=control_EM]{control EM}.
 }
 \examples{
 # load data from OSC 2015 reproducibility project

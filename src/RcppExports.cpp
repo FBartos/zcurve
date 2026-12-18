@@ -363,6 +363,58 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// average_bank_RCpp
+SEXP average_bank_RCpp(IntegerVector K, LogicalVector z0, NumericMatrix U, NumericVector edges);
+RcppExport SEXP _zcurve_average_bank_RCpp(SEXP KSEXP, SEXP z0SEXP, SEXP USEXP, SEXP edgesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type K(KSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type z0(z0SEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type U(USEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type edges(edgesSEXP);
+    rcpp_result_gen = Rcpp::wrap(average_bank_RCpp(K, z0, U, edges));
+    return rcpp_result_gen;
+END_RCPP
+}
+// average_bank_edr_RCpp
+NumericVector average_bank_edr_RCpp(SEXP bank);
+RcppExport SEXP _zcurve_average_bank_edr_RCpp(SEXP bankSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type bank(bankSEXP);
+    rcpp_result_gen = Rcpp::wrap(average_bank_edr_RCpp(bank));
+    return rcpp_result_gen;
+END_RCPP
+}
+// average_bank_prior_RCpp
+void average_bank_prior_RCpp(SEXP bank, NumericVector edr, NumericVector log_density);
+RcppExport SEXP _zcurve_average_bank_prior_RCpp(SEXP bankSEXP, SEXP edrSEXP, SEXP log_densitySEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type bank(bankSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type edr(edrSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type log_density(log_densitySEXP);
+    average_bank_prior_RCpp(bank, edr, log_density);
+    return R_NilValue;
+END_RCPP
+}
+// average_estimate_RCpp
+NumericVector average_estimate_RCpp(SEXP bank, NumericVector counts, double h, double target, int max_draws);
+RcppExport SEXP _zcurve_average_estimate_RCpp(SEXP bankSEXP, SEXP countsSEXP, SEXP hSEXP, SEXP targetSEXP, SEXP max_drawsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type bank(bankSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type counts(countsSEXP);
+    Rcpp::traits::input_parameter< double >::type h(hSEXP);
+    Rcpp::traits::input_parameter< double >::type target(targetSEXP);
+    Rcpp::traits::input_parameter< int >::type max_draws(max_drawsSEXP);
+    rcpp_result_gen = Rcpp::wrap(average_estimate_RCpp(bank, counts, h, target, max_draws));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_zcurve_zdist_lpdf", (DL_FUNC) &_zcurve_zdist_lpdf, 5},
@@ -383,6 +435,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_zcurve_zcurve_EMc_boot_fast_RCpp", (DL_FUNC) &_zcurve_zcurve_EMc_boot_fast_RCpp, 14},
     {"_zcurve_zcurve_EMc_boot_fast_w_RCpp", (DL_FUNC) &_zcurve_zcurve_EMc_boot_fast_w_RCpp, 16},
     {"_zcurve_zcurve_EM_profile_RCpp", (DL_FUNC) &_zcurve_zcurve_EM_profile_RCpp, 8},
+    {"_zcurve_average_bank_RCpp", (DL_FUNC) &_zcurve_average_bank_RCpp, 4},
+    {"_zcurve_average_bank_edr_RCpp", (DL_FUNC) &_zcurve_average_bank_edr_RCpp, 1},
+    {"_zcurve_average_bank_prior_RCpp", (DL_FUNC) &_zcurve_average_bank_prior_RCpp, 3},
+    {"_zcurve_average_estimate_RCpp", (DL_FUNC) &_zcurve_average_estimate_RCpp, 5},
     {NULL, NULL, 0}
 };
 

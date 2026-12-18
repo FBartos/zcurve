@@ -71,6 +71,7 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   # create control
   control <- .zcurve_EM.control(control)
+  if(control$estimator == "average") stop("The population average estimator is not available for clustered fits.", call. = FALSE)
   if(control$type == 2) stop("Clustered EM requires fixed component means.", call. = FALSE)
   
   # significance cutoff for counting significant results (independent of the fitting range)

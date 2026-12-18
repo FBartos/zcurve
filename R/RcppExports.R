@@ -73,3 +73,19 @@
     .Call(`_zcurve_zcurve_EM_profile_RCpp`, x, mu, a, b, coef, cutoff, tol, max_iter)
 }
 
+.average_bank_RCpp <- function(K, z0, U, edges) {
+    .Call(`_zcurve_average_bank_RCpp`, K, z0, U, edges)
+}
+
+.average_bank_edr_RCpp <- function(bank) {
+    .Call(`_zcurve_average_bank_edr_RCpp`, bank)
+}
+
+.average_bank_prior_RCpp <- function(bank, edr, log_density) {
+    invisible(.Call(`_zcurve_average_bank_prior_RCpp`, bank, edr, log_density))
+}
+
+.average_estimate_RCpp <- function(bank, counts, h, target, max_draws) {
+    .Call(`_zcurve_average_estimate_RCpp`, bank, counts, h, target, max_draws)
+}
+

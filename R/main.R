@@ -43,6 +43,10 @@
 #' This local uniformity approximation assigns half of a rounded observation
 #' centered at \code{b} to each side. Its two contributions stay together in
 #' bootstrap samples. The reported EM objective includes the tail probability.
+#'
+#' With \code{control = list(estimator = "average")}, ERR and EDR are averages over
+#' candidate populations instead of the rates of the single best-fitting mixture.
+#' See \link[=control_EM]{control EM}.
 #'  
 #' @references
 #' \insertAllCited{}
@@ -138,6 +142,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   # create control
   if(method == "EM"){
     control <- .zcurve_EM.control(control)
+    if(control$estimator == "average") control <- .zcurve_average.control(control)
   }else if(method == "density"){
     control <- .zcurve_density.control(control)
   }
@@ -193,6 +198,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   if(nrow(object$data_censoring)){
     if(method == "density") stop("Censoring is not available for the density algorithm.")
     if(control$type == 2) stop("Censored EM requires fixed component means.")
+    if(control$estimator == "average") stop("The population average estimator requires exact results, without censoring.", call. = FALSE)
     control$type <- 3
   }
   object$control <- control
@@ -255,8 +261,15 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   object$coefficients <- .get_estimates(mu = fit$mu, weights = fit$weights, prop_high = fit$prop_high, sig_level = control$sig_level, a = control$a)
   
   
-  # boot estimates
-  if(!is.null(object$boot)){
+  # the EM fit still provides the plotted curve, the weights and Z0
+  average <- method == "EM" && control$estimator == "average"
+  if(average){
+    object$average <- .zcurve_average(prepared$fit_z, control)
+    object$coefficients[c("ERR", "EDR")] <- object$average[c("ERR", "EDR")]
+  }
+  
+  # boot estimates (the bootstrap refits only the EM model)
+  if(!is.null(object$boot) && !average){
     object$coefficients_boot <- data.frame(t(sapply(1:bootstrap, function(i){
       .get_estimates(mu = fit_boot$mu[i,], weights = fit_boot$weights[i,], prop_high = fit_boot$prop_high[i], sig_level = control$sig_level, a = control$a)
     })))
@@ -484,6 +497,7 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
     "N_all"     = temp_N_obs,
     "N_sig"     = temp_N_sig,
     "N_used"    = temp_N_used,
+    "average"   = object$average,
     "N_crossing" = sum(is.finite(bounds$ub) & bounds$lb < object$control$b & bounds$ub > object$control$b)
   )
   
@@ -495,6 +509,9 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
       # The interval and the estimate use different grids: stretch it to include the estimate.
       l.CI <- pmin(profile_CI[, 1], stats::coef(object)[1:2])
       u.CI <- pmax(profile_CI[, 2], stats::coef(object)[1:2])
+    }else if(!is.null(object$average)){
+      warning("No intervals are reported: the population average estimator has only profile intervals, which need 'ci = \"profile\"' and component means on the grid 0, 0.25, ..., b.", call. = FALSE)
+      ci_type <- l.CI <- u.CI <- NULL
     }else if(!is.null(object$boot)){
       ci_type <- "bootstrap"
       l.CI <- c(stats::quantile(object$coefficients_boot$ERR, probs = 0.5 - conf.level/2),
@@ -666,6 +683,8 @@ print.summary.zcurve <- function(x, ...){
              " significant (ODR = ", .r2d(obs_proportion$estimate), ", ", CI_label,
              " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
   cat(paste(c(x$model$fit_stat," = " , .r2d(x$model$fit_index[1]), fit_index_CI, "\n"), collapse = ""))
+  if(!is.null(x$model$average))
+    cat(sprintf("ERR and EDR estimates: population average (%.0f effective populations).\n", x$model$average[["ess"]]))
   if(!is.null(x$model$ci_type))
     cat(paste0("ERR and EDR ", CI_label, " CIs: ", x$model$ci_type, ".\n"))
   
