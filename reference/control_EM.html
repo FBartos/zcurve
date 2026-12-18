@@ -21,7 +21,7 @@ Bartoš and Schimmack (2022)'><!-- mathjax --><script src="https://cdnjs.cloudfl
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">zcurve</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.1</span>
       </span>
     </div>
 
@@ -107,11 +107,12 @@ for generating random starting values for the weights, defaults to
 
 
 <dt>criterion</dt>
-<dd><p>Tolerance for the change in log-likelihood, default
-<code>1e-6</code>. When a report can be either inside the fitting range or in
-the upper tail, the possible remaining improvement in log-likelihood is
-also bounded by this tolerance using the component scores. This checks for further
-improvement when the mixture likelihood is nearly flat.</p></dd>
+<dd><p>Tolerance for the fit, default <code>1e-6</code>. A fit stops
+when both the change in log-likelihood and the bound on the remaining
+improvement given by the component scores are below this tolerance, so it
+does not stop early where the mixture likelihood is nearly flat. The type 2
+model, which also estimates the component means, checks only the change in
+log-likelihood.</p></dd>
 
 
 <dt>criterion_start</dt>
