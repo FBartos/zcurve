@@ -291,6 +291,12 @@
 #' these estimates. The estimator requires exact, unclustered results and the
 #' default \code{sig_level}, \code{a}, \code{b}, \code{type} and \code{sigma}.
 #'
+#' Use exact test statistics rather than rounded p-values where possible.
+#' P-values rounded to three decimals bias the EDR upward in both the EM and the
+#' population average estimates, and more so in the latter: by 3 and 6 percentage
+#' points on average in simulations with 1,000 significant results. Z-scores
+#' rounded to two decimals have little effect.
+#'
 #' @references
 #' \insertAllCited{}
 #' 

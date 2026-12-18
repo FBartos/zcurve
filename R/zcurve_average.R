@@ -69,7 +69,9 @@
   # reported scores often equal a bin edge: roundoff (e.g. in p-values) must not move them to another bin
   for(edge in .average_edges) low <- .snap_z_cutoff(low, edge)
   bins   <- length(.average_edges) - 1
-  counts <- tabulate(findInterval(low, .average_edges, all.inside = TRUE), bins)
+  # a score on an edge may have been rounded from either side, so it counts half in each bin
+  counts <- (tabulate(findInterval(low, .average_edges, all.inside = TRUE), bins) +
+             tabulate(findInterval(low, .average_edges, all.inside = TRUE, left.open = TRUE), bins)) / 2
   bank   <- .average_bank(control$bank_size, control$bank_seed)
   fit    <- .with_seed(control$bank_seed, .average_estimate_RCpp(bank, counts, mean(z > control$b), control$ess, as.integer(control$max_draws)))
   if(fit[["capped"]] == 1 && fit[["ess"]] < 100)

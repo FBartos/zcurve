@@ -70,6 +70,10 @@ test_that("scores on bin edges give the same estimates as z-scores and as p-valu
   expect_identical(fit_p$average, average(z)$average)
 })
 
+test_that("a score on a bin edge counts half in each neighbouring bin", {
+  expect_identical(average(c(z_mixed, 3, 3))$average, average(c(z_mixed, 2.95, 3.05))$average)
+})
+
 test_that("a capped fit with few effective populations warns", {
   ctrl <- zcurve:::.zcurve_average.control(zcurve:::.zcurve_EM.control(c(small, max_draws = 0)))
   expect_warning(zcurve:::.zcurve_average(rep(z_mixed, 20), ctrl), "Increase 'max_draws'")
