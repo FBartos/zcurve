@@ -304,6 +304,11 @@ test_that("articles with identical results fall back to the cluster bootstrap", 
   expect_null(clustered_profile(rep(2.01, 20), rep(1:5, 2:6)))  # identical results, unequal article sizes
   expect_null(clustered_profile(c(rep(c(2.01, 4.5), 5), rep(c(4.5, 2.01), 5)), rep(1:10, each = 2)))  # permuted
   expect_warning(expect_null(clustered_profile(c(2.5, 3, 4), c(1, 1, 1))), "100%")
+  # reordering rows leaves roundoff in the article totals; a vertex fit must still fall back
+  set.seed(18)
+  z <- seq(1.97, 2.1, length.out = 12)
+  expect_null(clustered_profile(rep(z, 20), rep(1:20, each = 12)))
+  expect_null(clustered_profile(unlist(lapply(1:20, function(i) sample(z))), rep(1:20, each = 12)))
 })
 
 test_that("results without an article ID count as separate articles", {

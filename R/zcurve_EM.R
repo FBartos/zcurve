@@ -529,7 +529,7 @@ NULL
     # influences that do not vary across results (e.g. identical scores) leave S as a ratio of roundoff
     if(sum((u - mean(u))^2) <= 1e-10 * sum(u^2))
       S <- 0
-    if(vertex && S > 0)
+    if(vertex && S > 1e-8)  # leave a roundoff-level S for the caller to reject
       S <- max(S, 1)
     c(S = S, df = .bell_mccaffrey_df(U, rowsum(u * R, id, reorder = FALSE), R_g))
   })
