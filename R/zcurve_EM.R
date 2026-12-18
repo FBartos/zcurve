@@ -490,6 +490,11 @@ NULL
     c(f$lower, f$upper)
   })
   out <- rbind(ERR = ci[, 2], EDR = 1 / rev(ci[, 1]))
+  # Simulations with 10 or 15 articles: EDR coverage was 85% below this limit and 99% above it,
+  # and most misses had the true EDR above the interval.
+  if(max(id) <= 15 && out["EDR", 2] < .30)
+    warning(paste0("Few articles and a low EDR: the EDR interval may be too narrow, ",
+                   "and the true EDR may be above its upper limit."), call. = FALSE)
   attr(out, "cluster") <- adj
   out
 }

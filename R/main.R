@@ -427,6 +427,8 @@ print.zcurve         <- function(x, ...){
 #' significant), the ERR interval can undercover, increasingly so in large datasets.
 #' The intervals can also undercover when one article dominates, so a
 #' warning is given when one article contributes 40% or more of the significant results.
+#' A warning is also given when 15 or fewer articles contribute and the upper limit of the
+#' EDR interval is below .30, where the EDR interval covered less often in simulations.
 #'
 #' @return Summary of a z-curve object
 #' 

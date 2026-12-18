@@ -282,6 +282,15 @@ test_that("a dominant article triggers a warning", {
   expect_silent(clustered_profile(z, seq_along(z)))
 })
 
+test_that("few articles with a low EDR upper limit trigger a warning", {
+  set.seed(19)
+  low <- simulate_z(150, 0, 1)
+  expect_warning(ci <- clustered_profile(low, rep(1:15, each = 10)), "Few articles and a low EDR")
+  expect_lt(ci["EDR", 2], .30)
+  expect_silent(clustered_profile(low, rep(1:30, each = 5)))                           # more articles
+  expect_silent(clustered_profile(simulate_z(150, 4, 1), rep(1:15, each = 10)))        # high EDR
+})
+
 test_that("the low-rank Bell-McCaffrey df matches the dense computation", {
   set.seed(15)
   for (G in c(3, 12, 40)) {
