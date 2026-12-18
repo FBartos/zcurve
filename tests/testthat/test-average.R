@@ -66,6 +66,13 @@ test_that("a capped fit with few effective populations warns", {
   expect_warning(zcurve:::.zcurve_average(rep(z_mixed, 20), ctrl), "Increase 'max_draws'")
 })
 
+test_that("a small draw budget goes to the populations that need it", {
+  ess <- function(n) average(rep(z_mixed, 3), control = c(small, max_draws = n, ess = 1e6))$average[c("ess", "draws")]
+  none <- ess(0); few <- ess(3000)
+  expect_equal(few[["draws"]], 3000)
+  expect_gt(few[["ess"]], none[["ess"]])
+})
+
 test_that("the default is unchanged and unsupported requests are rejected", {
   expect_null(suppressWarnings(zcurve(z_mixed, bootstrap = FALSE))$average)
   expect_error(average(z_mixed, control = list(estimator = "mean")), "'estimator' must be")

@@ -233,7 +233,7 @@ NumericVector average_estimate_RCpp(SEXP bank, NumericVector counts, double h, d
   };
   double ess = tally(); int turn = 0;                       // alternate local and broad proposals
   if (ess < target) {
-    for (Class& q : C) if (n_new <= max_draws - batch) add_batch(q, false);
+    if (max_draws >= 10*batch) for (Class& q : C) add_batch(q, false);  // a smaller budget goes where the variance is
     while ((ess = tally()) < target && n_new <= max_draws - batch) { checkUserInterrupt(); add_batch(C[std::max_element(v2, v2 + 10) - v2], ++turn % 2); }
   }
   double se = 0, sr = 0;
