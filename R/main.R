@@ -897,7 +897,7 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
                                                       .r2d(obs_proportion$conf.int[2]), "]"),
                      adj = c(0, 0), cex = cex.anno)
       
-      if(!is.null(x$boot)){
+      if(!is.null(x_summary$model$ci_type)){  # profile intervals need no bootstrap draws
         graphics::text(x.anno, y_max*y.anno[5] , paste0("Expected discovery rate:"),
                        adj = c(0, 0), cex = cex.anno)
         graphics::text(x.anno, y_max*y.anno[6] , paste0(.r2d(x_summary$coefficients["EDR","Estimate"]), "  95% CI [", .r2d(x_summary$coefficients["EDR","l.CI"]), " ,",
@@ -1079,7 +1079,7 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
           label = .data[["label"]]), 
         hjust = 0, vjust = 0, size = ggplot2_base_size*cex.anno)
       
-      if(!is.null(x$boot)){
+      if(!is.null(x_summary$model$ci_type)){
         out <- out + ggplot2::geom_text(
           data    = data.frame(
             x     = x.anno,
