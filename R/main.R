@@ -390,8 +390,9 @@ print.zcurve         <- function(x, ...){
 #'
 #' @details Profile intervals contain every rate whose constrained fit lowers the
 #' log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
-#' a finer grid of component means than the point estimate, so an interval can, in
-#' rare cases, exclude the estimate reported beside it.
+#' a finer grid of component means than the point estimate, so in rare cases the
+#' estimate would fall outside its interval. The nearer bound is then moved to the
+#' estimate, which can only widen the interval.
 #'
 #' @return Summary of a z-curve object
 #' 
@@ -455,8 +456,9 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
     profile_CI <- if(ci == "profile") .zcurve_EM_profile(object, conf.level) else NULL
     if(!is.null(profile_CI)){
       ci_type <- "profile likelihood"
-      l.CI <- profile_CI[, 1]
-      u.CI <- profile_CI[, 2]
+      # The interval and the estimate use different grids: stretch it to include the estimate.
+      l.CI <- pmin(profile_CI[, 1], stats::coef(object)[1:2])
+      u.CI <- pmax(profile_CI[, 2], stats::coef(object)[1:2])
     }else if(!is.null(object$boot)){
       ci_type <- "bootstrap"
       l.CI <- c(stats::quantile(object$coefficients_boot$ERR, probs = 0.5 - conf.level/2),

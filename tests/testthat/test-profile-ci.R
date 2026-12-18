@@ -126,6 +126,19 @@ test_that("fits without a linear estimand or finite grid fall back", {
   expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = Inf))))$model$ci_type)
 })
 
+test_that("intervals are stretched to include the estimate", {
+  # only means 0 and 3 for data at 1.5: the coarse estimate misses the quarter-grid interval
+  set.seed(1)
+  fit <- suppressWarnings(zcurve(simulate_z(1000, 1.5, 1), bootstrap = FALSE, control = list(mu = c(0, 3))))
+  raw <- zcurve:::.zcurve_EM_profile(fit)
+  est <- coef(fit)[c("ERR", "EDR")]
+  expect_true(any(est < raw[, 1] | est > raw[, 2]))
+  tab <- summary(fit, all = TRUE)$coefficients
+  expect_equal(unname(tab[c("ERR", "EDR"), "l.CI"]), unname(pmin(raw[, 1], est)))
+  expect_equal(unname(tab[c("ERR", "EDR"), "u.CI"]), unname(pmax(raw[, 2], est)))
+  expect_true(all(tab[, "l.CI"] <= tab[, "Estimate"] & tab[, "Estimate"] <= tab[, "u.CI"]))
+})
+
 test_that("estimate helpers return profile intervals without a bootstrap", {
   set.seed(7)
   fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = FALSE))

@@ -62,8 +62,9 @@ Summarize fitted z-curve object
 \details{
 Profile intervals contain every rate whose constrained fit lowers the
 log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
-a finer grid of component means than the point estimate, so an interval can, in
-rare cases, exclude the estimate reported beside it.
+a finer grid of component means than the point estimate, so in rare cases the
+estimate would fall outside its interval. The nearer bound is then moved to the
+estimate, which can only widen the interval.
 }
 \seealso{
 \code{\link[=zcurve]{zcurve()}}
