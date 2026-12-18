@@ -16,7 +16,7 @@
   if(!whole(control$bank_seed, 0))     stop("'bank_seed' must be a non-negative whole number.", call. = FALSE)
   if(!whole(control$ess, 1))           stop("'ess' must be a positive whole number.", call. = FALSE)
   if(!whole(control$max_draws, 0))     stop("'max_draws' must be a non-negative whole number.", call. = FALSE)
-  if(!isTRUE(all.equal(c(control$sig_level, control$a, control$b), c(.05, stats::qnorm(.975), 6))) || control$type == 2 || any(control$sigma != 1))
+  if(!isTRUE(all.equal(c(control$sig_level, control$a, control$b), c(.05, stats::qnorm(.975), 6))) || control$type != 1 || any(control$sigma != 1))
     stop("The population average estimator requires the default 'sig_level', 'a', 'b', 'type' and 'sigma'.", call. = FALSE)
   control
 }

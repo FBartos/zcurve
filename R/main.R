@@ -144,6 +144,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     control <- .zcurve_EM.control(control)
     if(control$estimator == "average") control <- .zcurve_average.control(control)
   }else if(method == "density"){
+    if(!is.null(control[["estimator"]])) stop("The 'estimator' setting requires method = \"EM\".", call. = FALSE)
     control <- .zcurve_density.control(control)
   }
   

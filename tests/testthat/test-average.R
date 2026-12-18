@@ -71,6 +71,8 @@ test_that("the default is unchanged and unsupported requests are rejected", {
   expect_error(average(z_mixed, control = list(estimator = "mean")), "'estimator' must be")
   expect_error(average(z_mixed, control = c(small, b = 5)), "requires the default")
   expect_error(average(z_mixed, control = c(small, sig_level = .01)), "requires the default")
+  expect_error(average(z_mixed, control = c(small, type = 3)), "requires the default")
+  expect_error(average(z_mixed, method = "density"), "requires method = \"EM\"")
   expect_error(average(z_mixed, control = list(estimator = "average", bank_size = 10)), "'bank_size'")
   expect_error(average(z_mixed, control = c(small, max_draws = NA)), "'max_draws'")
   expect_error(average(z_mixed, control = c(small, ess = 0)), "'ess'")
