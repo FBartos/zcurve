@@ -1092,6 +1092,7 @@ double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const Num
   };
   double Fv = F(mass, score);
   for (int iter = 0; iter < max_iter; ++iter) {
+    Rcpp::checkUserInterrupt();
     const double F_start = Fv;
     std::vector<double> g(M);
     double nu = 0, top = R_NegInf;
