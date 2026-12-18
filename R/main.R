@@ -211,7 +211,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   if (object$N_sig < 300) {
     warning("The z-curve method is meant for large samples of test statistics. It might produce undercoverage and biased estimates of EDR in small sample sizes.", call. = FALSE, immediate. = TRUE)
   }
-  if (method == "EM" && any(fit$weights > .90)) {
+  if (method == "EM" && .has_in_range_mass(object) && any(fit$weights > .90)) {
     warning("The z-curve method placed > 90% of weight into a single component. The high weight concentration might be indicative of unreliable EDR estimates (e.g., the model is unable to estimate components of low power).", call. = FALSE, immediate. = TRUE)
   }
 
@@ -263,8 +263,24 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   }
   
   
+  if(method == "EM") object <- .drop_undefined_weights(object)
+  
   class(object) <- "zcurve"
   return(object)
+}
+
+# The weights are conditional on Z <= b. Without estimated mass there (less than a
+# millionth of a result, which the likelihood cannot tell from zero) they are
+# undefined, and the fitter hands back its random starting values or roundoff.
+.has_in_range_mass <- function(object) object$N_used * (1 - object$fit$prop_high) > 1e-6
+
+.drop_undefined_weights <- function(object){
+  if(.has_in_range_mass(object)) return(object)
+  warning("The fit places all probability above the upper fitting bound, so the component weights are undefined and reported as NA. ERR and EDR equal 1 only because results above the bound are assumed to have power 1.",
+          call. = FALSE)
+  object$fit$weights[] <- NA_real_
+  if(!is.null(object$boot)) object$boot$weights[] <- NA_real_
+  object
 }
 
 .snap_z_cutoff <- function(x, cutoff){
@@ -516,8 +532,9 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
         M_u.CI <- NULL
       }
 
-      W_l.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 - conf.level/2)
-      W_u.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 + conf.level/2)
+      # na.rm only matters for undefined weights, which are NA in every draw
+      W_l.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 - conf.level/2, na.rm = TRUE)
+      W_u.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 + conf.level/2, na.rm = TRUE)
       
     }else{
       M_l.CI <- NULL
@@ -695,6 +712,8 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
   }else{
     cex.lab <- additional$cex.lab
   }
+  
+  if(anyNA(x$fit$weights)) stop("There is no estimated in-range mass to plot.", call. = FALSE)
   
   # set breaks for the histogram
   br1 <- seq(x$control$a, x$control$b, .20)

@@ -298,103 +298,167 @@ List zcurve_EM_fit_RCpp(NumericVector x, int type, NumericVector mu, NumericVect
 
   return ret;
 }
-// [[Rcpp::export(.zcurve_EM_fit_fast_RCpp)]]
-List zcurve_EM_fit_fast_RCpp(NumericVector x, NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b, double sig_level,
-                 int max_iter, double criterion) {
-
-  double prop_high = get_prop_high(x, a, b);
-  x = select_x(x,a,b);
-  if (!x.size()) return empty_low_fit(mu, sigma, theta, prop_high);
-  
-  NumericMatrix log_lik (x.size(), mu.size());
-  NumericMatrix lik (x.size(), mu.size());
-  NumericVector l_row_sum (mu.size());
-  NumericMatrix p (x.size(), mu.size());
-  NumericVector Q (max_iter+1);
-
-  int i= 0;
-
-  NumericMatrix u_log_lik =  compute_u_log_lik(x, mu, sigma, a, b);
-
-  // likelihood at the starting values
-  log_lik   = weight_u_log_lik(u_log_lik, theta);
-  lik       = exp_matrix(log_lik);
-  l_row_sum = compute_l_row_sum(lik);
-  Q[i]      = sum(log(l_row_sum));
-
-  do{
-    // E-step
-    p         = compute_p(lik,l_row_sum);
-
-    // M-step
-    theta = update_theta(p);
-
-    // likelihood at the updated weights
-    log_lik   = weight_u_log_lik(u_log_lik, theta);
-    lik       = exp_matrix(log_lik);
-    l_row_sum = compute_l_row_sum(lik);
-
-    Q[i+1] = sum(log(l_row_sum));
-    ++i;
-
-  } while ((fabs(Q[i]-Q[i-1]) >= criterion) && (i < max_iter));
-
-  List ret;
-  ret["iter"]      = i;
-  ret["Q"]         = Q[i] + exact_tail_loglik(prop_high, x.size());
-  ret["mu"]        = mu;
-  ret["weights"]   = theta;
-  ret["sigma"]     = sigma;
-  ret["prop_high"] = prop_high;
-
-  return ret;
-}
 // Log-likelihood on the simplex. At its maximum, every component score
 // is at most the total observation weight (equality for positive masses).
+// Compensated (Neumaier) summation: with hundreds of thousands of reports, plain
+// sums of the scores carry roundoff larger than the convergence tolerance.
+struct Sum {
+  double s = 0, c = 0;
+  void add(double x) {
+    const double t = s + x;
+    c += std::abs(s) >= std::abs(x) ? (s - t) + x : (x - t) + s;
+    s = t;
+  }
+  double get() const { return std::isfinite(s) ? s + c : s; }
+};
+
+// score[k] = sum_i w_i f_ki / p_i, the gradient; resp[k] = mass[k] * score[k], the
+// EM responsibilities, accumulated directly because score[k] can overflow when
+// mass[k] is tiny while resp[k] stays finite.
 double mixture_loglik(const NumericMatrix& density, const NumericVector& weight,
-                      int n, const NumericVector& mass, NumericVector score) {
-  std::fill(score.begin(), score.end(), 0.0);
-  double Q = 0;
+                      int n, const NumericVector& mass, NumericVector score,
+                      NumericVector resp = NumericVector(0)) {
+  const int M = mass.size();
+  std::vector<Sum> sc(score.size() ? M : 0), rs(resp.size() ? M : 0);
+  Sum Q;
   for (int i = 0; i < n; ++i) {
     double prob = 0;
-    for (int k = 0; k < mass.size(); ++k) prob += density(k,i) * mass[k];
+    for (int k = 0; k < M; ++k) prob += density(k,i) * mass[k];
     if (!(prob > 0)) return R_NegInf;
-    Q += weight[i] * std::log(prob);
-    if (score.size()) {
-      const double scale = weight[i] / prob;
-      for (int k = 0; k < mass.size(); ++k) score[k] += scale * density(k,i);
+    Q.add(weight[i] * std::log(prob));
+    for (int k = 0; k < (int) sc.size(); ++k) sc[k].add(weight[i] * (density(k,i) / prob));
+    for (int k = 0; k < (int) rs.size(); ++k) rs[k].add(weight[i] * (density(k,i) * mass[k] / prob));
+  }
+  for (int k = 0; k < (int) sc.size(); ++k) score[k] = sc[k].get();
+  for (int k = 0; k < (int) rs.size(); ++k) resp[k] = rs[k].get();
+  return Q.get();
+}
+
+// Solve the small dense system A x = b by Gaussian elimination with partial
+// pivoting. A is m x m in row-major order; the solution overwrites b.
+bool solve_small(std::vector<double>& A, std::vector<double>& b, int m) {
+  for (int c = 0; c < m; ++c) {
+    int pivot = c;
+    for (int r = c + 1; r < m; ++r)
+      if (std::abs(A[r*m+c]) > std::abs(A[pivot*m+c])) pivot = r;
+    if (!(std::abs(A[pivot*m+c]) > 1e-300)) return false;
+    if (pivot != c) {
+      for (int k = 0; k < m; ++k) std::swap(A[c*m+k], A[pivot*m+k]);
+      std::swap(b[c], b[pivot]);
+    }
+    for (int r = c + 1; r < m; ++r) {
+      const double f = A[r*m+c] / A[c*m+c];
+      for (int k = c; k < m; ++k) A[r*m+k] -= f * A[c*m+k];
+      b[r] -= f * b[c];
+    }
+  }
+  for (int r = m - 1; r >= 0; --r) {
+    for (int k = r + 1; k < m; ++k) b[r] -= A[r*m+k] * b[k];
+    b[r] /= A[r*m+r];
+  }
+  return true;
+}
+
+// EM crawls along the nearly flat likelihood, where EDR can still move by points
+// while Q changes in the fifth decimal. With fixed components the log-likelihood is
+// concave in the masses, so take a damped Newton step on the simplex instead.
+// Free masses are the positive ones plus any zero mass whose score exceeds the
+// total (the likelihood rises if it grows), so a component at zero can return.
+// A step that reaches the boundary sets that mass to exactly zero. Mass `fixed`
+// (-1 for none) is held at its value: a tail share that is observed, not estimated.
+// Returns the new Q. Moves mass along the segment toward the vertex of the free
+// component with the largest score (a Frank-Wolfe step). EM cannot revive a zero
+// weight, and the Newton step can fail when density ratios overflow its Hessian or
+// when a tiny weight limits its step to below roundoff.
+double vertex_step(NumericVector& mass, const NumericVector& score, double Q,
+                   const NumericMatrix& density, const NumericVector& weight, int n, int fixed) {
+  int best = -1;
+  double free_mass = 0, free_resp = 0;
+  for (int k = 0; k < mass.size(); ++k) {
+    if (k == fixed) continue;
+    if (best < 0 || score[k] > score[best]) best = k;
+    if (mass[k] > 0) { free_mass += mass[k]; free_resp += mass[k] * score[k]; }
+  }
+  if (best < 0 || !(score[best] > free_resp / free_mass)) return Q;  // no ascent direction
+  NumericVector trial(mass.size()), no_score(0);
+  for (double t = .5; t > 1e-12; t /= 2) {
+    for (int k = 0; k < mass.size(); ++k)
+      trial[k] = k == fixed ? mass[k] : (1 - t) * mass[k] + (k == best ? t * free_mass : 0);
+    const double Q_new = mixture_loglik(density, weight, n, trial, no_score);
+    if (Q_new > Q) {
+      mass = clone(trial);
+      return Q_new;
     }
   }
   return Q;
 }
 
-// Squared EM extrapolation (Varadhan & Roland, 2008, doi:10.1111/j.1467-9469.2007.00585.x).
-// Coarse star bins can leave EDR sensitive along a nearly flat likelihood.
-// Try extrapolating two ordinary EM steps. Backtrack toward the second step
-// until the proposal stays on the simplex and does at least as well as EM.
-NumericVector extrapolate_em(const NumericVector& start, const NumericVector& first,
-                             const NumericVector& second, const NumericMatrix& density,
-                             const NumericVector& weight, int n) {
-  NumericVector delta = first - start;
-  NumericVector curvature = second - first - delta;
-  double norm2 = sum(curvature * curvature);
-  if (norm2 == 0) return second;
-  double step = std::sqrt(sum(delta * delta) / norm2);
-  if (!std::isfinite(step) || step <= 1) return second;
-  NumericVector no_score(0);
-  double baseline = mixture_loglik(density, weight, n, second, no_score);
-  while (step > 1.01) {
-    NumericVector trial = start + (2 * step) * delta + (step * step) * curvature;
-    bool feasible = true;
-    for (int k = 0; k < trial.size(); ++k)
-      if (trial[k] < 0 || (trial[k] == 0 && second[k] > 0)) feasible = false;
-    if (feasible) {
-      trial = trial / sum(trial);
-      if (mixture_loglik(density, weight, n, trial, no_score) >= baseline) return trial;
+// Returns false, leaving mass unchanged, when no step improves Q.
+bool newton_step(NumericVector& mass, const NumericVector& score, double total, double Q,
+                 const NumericMatrix& density, const NumericVector& weight, int n, int fixed,
+                 double& Q_new) {
+  const int M = mass.size();
+  std::vector<int> free;
+  for (int k = 0; k < M; ++k)
+    if (k != fixed && (mass[k] > 0 || score[k] > total)) free.push_back(k);
+  for (;;) {
+    const int f = free.size();
+    // shortcut: the dense solve costs O(n f^2 + f^3); large custom grids fall back to
+    // EM and vertex steps. Upgrade to a limited-memory or working-set solve if needed.
+    if (f < 2 || f > 30) return false;
+    // KKT system of the quadratic model: [H -1; 1' 0] [d; nu] = [-g; 0].
+    std::vector<double> A((f+1)*(f+1), 0.0), d(f+1, 0.0), r(f);
+    for (int i = 0; i < n; ++i) {
+      if (weight[i] == 0) continue;
+      double prob = 0;
+      for (int k = 0; k < M; ++k) prob += density(k,i) * mass[k];
+      // Ratios before products: prob * prob can underflow for small densities.
+      for (int a = 0; a < f; ++a) r[a] = density(free[a],i) / prob;
+      for (int a = 0; a < f; ++a)
+        for (int b = 0; b <= a; ++b)
+          A[a*(f+1)+b] -= weight[i] * r[a] * r[b];
     }
-    step = (step + 1) / 2;
+    for (int a = 0; a < f; ++a) {
+      for (int b = 0; b < a; ++b) A[b*(f+1)+a] = A[a*(f+1)+b];
+      A[a*(f+1)+a] -= 1e-10 * std::abs(A[a*(f+1)+a]) + 1e-12;  // keep H negative definite
+      A[a*(f+1)+f] = -1;
+      A[f*(f+1)+a] = 1;
+      d[a] = -score[free[a]];
+    }
+    if (!solve_small(A, d, f + 1)) return false;
+    // Products of large density ratios can overflow the Hessian.
+    for (int a = 0; a < f; ++a) if (!std::isfinite(d[a])) return false;
+    // A zero mass the model wants to shrink further stays at zero.
+    bool dropped = false;
+    for (int a = f - 1; a >= 0; --a)
+      if (mass[free[a]] == 0 && d[a] <= 0) { free.erase(free.begin() + a); dropped = true; }
+    if (dropped) continue;
+
+    double alpha = 1;
+    int blocking = -1;
+    for (int a = 0; a < f; ++a)
+      if (d[a] < 0 && -mass[free[a]] / d[a] < alpha) { alpha = -mass[free[a]] / d[a]; blocking = a; }
+    NumericVector no_score(0), trial(M);
+    for (int halvings = 0; halvings < 40; ++halvings, alpha /= 2, blocking = -1) {
+      trial = clone(mass);
+      for (int a = 0; a < f; ++a) trial[free[a]] = std::max(0.0, mass[free[a]] + alpha * d[a]);
+      if (blocking >= 0) trial[free[blocking]] = 0;
+      // Renormalize the free masses only, so a fixed mass keeps its exact value.
+      double held = 0, moved = 0;
+      for (int k = 0; k < M; ++k) (k == fixed ? held : moved) += trial[k];
+      for (int a = 0; a < f; ++a) trial[free[a]] *= (1 - held) / moved;
+      // A zero direction, or steps below roundoff, cannot improve Q.
+      bool same = true;
+      for (int k = 0; k < M && same; ++k) same = trial[k] == mass[k];
+      if (same) return false;
+      Q_new = mixture_loglik(density, weight, n, trial, no_score);
+      if (Q_new > Q) {
+        mass = trial;
+        return true;
+      }
+    }
+    return false;
   }
-  return second;
 }
 // Issue #43: fit K in-range masses and the mass above b on one simplex.
 // All starts and resamples, including clustered fits, use this same likelihood.
@@ -402,12 +466,17 @@ NumericVector extrapolate_em(const NumericVector& start, const NumericVector& fi
 List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericVector ub,
                   NumericVector b_w, NumericVector mu, NumericVector sigma, NumericVector theta,
                   double a, double b, int max_iter, double criterion) {
+  if (max_iter < 0) stop("The maximum number of iterations must be non-negative.");
   const int K = mu.size();
   // Each column is one report, plus one aggregate column for known high mass.
-  NumericMatrix density(K + 1, x.size() + lb.size() + 1);
+  // Columns are scaled by their largest density so tiny densities do not overflow
+  // weight / prob; log_scale restores the reported log-likelihood.
+  int in_range_count = 0;
+  for (int i = 0; i < x.size(); ++i) if (x[i] > a && x[i] <= b) ++in_range_count;
+  NumericMatrix density(K + 1, in_range_count + lb.size() + 1);
   NumericVector weight(density.ncol());
   int n = 0;
-  double high = 0, ambiguous = 0;
+  double high = 0, ambiguous = 0, log_scale = 0;
 
   NumericVector in_range = select_x(x, a, b);
   NumericMatrix exact = compute_u_log_lik(in_range, mu, sigma, a, b);
@@ -415,8 +484,12 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
     if (x[i] > b) {
       high += x_w[i];
     } else if (x[i] > a) {
+      double top = R_NegInf;
+      for (int k = 0; k < K; ++k) top = std::max(top, exact(n,k));
+      if (!std::isfinite(top)) top = 0;
       for (int k = 0; k < K; ++k)
-        density(k,n) = std::exp(exact(n,k));
+        density(k,n) = std::exp(exact(n,k) - top);
+      log_scale += x_w[i] * top;
       weight[n++] = x_w[i];
     }
   }
@@ -443,8 +516,16 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
       low_weight *= (b - lb[i]) / (ub[i] - lb[i]);
       high += b_w[i] - low_weight;
     }
-    for (int k = 0; k < K; ++k)
-      density(k,n) = std::exp(zdist_cens_lpdf(lb[i], std::min(b,ub[i]), mu[k], sigma[k], a, b));
+    std::vector<double> lpdf(K);
+    double top = open ? 0 : R_NegInf;
+    for (int k = 0; k < K; ++k) {
+      lpdf[k] = zdist_cens_lpdf(lb[i], std::min(b,ub[i]), mu[k], sigma[k], a, b);
+      top = std::max(top, lpdf[k]);
+    }
+    if (!std::isfinite(top)) top = 0;
+    for (int k = 0; k < K; ++k) density(k,n) = std::exp(lpdf[k] - top);
+    if (open) density(K,n) = std::exp(-top);
+    log_scale += low_weight * top;
     weight[n++] = low_weight;
   }
   if (high > 0) {
@@ -464,27 +545,87 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
   mass[K] = h;
   mass = mass / sum(mass);
 
+  // An observed tail share is known exactly and stays fixed.
+  const int fixed = ambiguous > 0 ? -1 : K;
   double Q = 0, previous = R_NegInf;
   int iter = 0;
-  NumericVector score(K + 1), start;
+  bool stalled = false;
+  int retries = 0;
+  // Best point before a pruning retry, returned unless the retry does at least as well.
+  double best_Q = R_NegInf;
+  NumericVector best_mass;
+  NumericVector score(K + 1), resp(K + 1);
   for (;;) {
-    Q = mixture_loglik(density, weight, n, mass, score);
+    Q = mixture_loglik(density, weight, n, mass, score, resp);
+    if (!std::isfinite(Q) && iter == 0) {
+      // A start can put zero weight on the only component that can explain a
+      // report; retry once from equal free weights, keeping a fixed tail share.
+      // From the known tail share, not the failed weights, which can be NaN when an
+      // all-zero Dirichlet draw underflows.
+      const double free_mass = fixed < 0 ? 1 : 1 - h;
+      for (int k = 0; k <= K; ++k) mass[k] = k == fixed ? h : free_mass / (fixed < 0 ? K + 1 : K);
+      Q = mixture_loglik(density, weight, n, mass, score, resp);
+    }
     if (!std::isfinite(Q))
       stop("Zero likelihood for an informative report; check interval widths and component settings.");
-    // By concavity, max(score) - total bounds the remaining possible gain in
-    // log-likelihood. Small successive changes on their own can miss a flat ridge.
-    if (iter == max_iter || (iter > 0 && std::abs(Q - previous) < criterion &&
-                             (ambiguous == 0 || max(score) - total <= criterion)))
+    // By concavity, the largest directional derivative toward a vertex of the free
+    // face bounds the remaining gain in log-likelihood. Small successive changes on
+    // their own can miss a flat ridge, where EDR still moves by points.
+    double free_mass = 0, free_resp = 0, top = R_NegInf;
+    for (int k = 0; k <= K; ++k) {
+      if (k == fixed) continue;
+      free_mass += mass[k];
+      free_resp += resp[k];
+      top = std::max(top, score[k]);
+    }
+    const double gap = free_mass > 0 ? top - free_resp / free_mass : 0;
+    // stalled: no update could raise Q in double precision, so the remaining gain
+    // is below roundoff even if the score gap is not.
+    if (iter < max_iter && stalled && gap > criterion && retries++ <= K) {
+      // A tiny positive weight can cap every step below roundoff. Set such weights
+      // to zero (losing a negligible amount of Q) so the boundary steps can work.
+      NumericVector pruned = clone(mass), no_score(0);
+      bool changed = false;
+      for (int k = 0; k <= K; ++k)
+        if (k != fixed && pruned[k] > 0 && pruned[k] < 1e-10 * free_mass) { pruned[k] = 0; changed = true; }
+      if (changed) {
+        double kept = 0;
+        for (int k = 0; k <= K; ++k) if (k != fixed) kept += pruned[k];
+        for (int k = 0; k <= K; ++k) if (k != fixed) pruned[k] *= free_mass / kept;
+        // Keep the old weights if a pruned component was the only one explaining a report.
+        if (std::isfinite(mixture_loglik(density, weight, n, pruned, no_score))) {
+          if (Q > best_Q) {
+            best_Q = Q;
+            best_mass = clone(mass);
+          }
+          mass = pruned;
+          stalled = false;
+          continue;
+        }
+      }
+    }
+    if (iter == max_iter || stalled ||
+        (iter > 0 && std::abs(Q - previous) < criterion && gap <= criterion))
       break;
     previous = Q;
-    NumericVector next = mass * (score / total);
-    next = next / sum(next);
-    if (ambiguous > 0) {
-      if (iter % 2 == 0) start = clone(mass);
-      else next = extrapolate_em(start, mass, next, density, weight, n);
+    // An EM step, then a Newton step from there. EM moves a near-zero weight in one
+    // step where Newton crawls; Newton finishes where EM crawls. Neither lowers Q.
+    mass = resp / sum(resp);
+    double Q_step = mixture_loglik(density, weight, n, mass, score), Q_newton = R_NegInf;
+    const bool moved = newton_step(mass, score, total, Q_step, density, weight, n, fixed, Q_newton);
+    if (moved) Q_step = Q_newton;
+    if (!(Q_newton > Q)) {
+      // Newton failed or did not beat the start of the iteration (rounded EM steps
+      // can lose ground): try the vertex step from the better of the two points.
+      if (moved) mixture_loglik(density, weight, n, mass, score);  // else still current
+      Q_step = vertex_step(mass, score, Q_step, density, weight, n, fixed);
     }
-    mass = next;
+    stalled = !(Q_step > Q);
     ++iter;
+  }
+  if (best_Q > Q) {
+    Q = best_Q;
+    mass = best_mass;
   }
 
   // Existing estimate and plot methods take weights conditional on Z <= b.
@@ -493,9 +634,18 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
   for (int k = 0; k < K; ++k) low_mass += mass[k];
   if (low_mass > 0)
     for (int k = 0; k < K; ++k) conditional[k] = mass[k] / low_mass;
-  return List::create(_["iter"] = iter, _["Q"] = Q, _["mu"] = mu,
+  return List::create(_["iter"] = iter, _["Q"] = Q + log_scale, _["mu"] = mu,
                       _["weights"] = conditional, _["sigma"] = sigma,
                       _["prop_high"] = mass[K] / (low_mass + mass[K]));
+}
+
+// Exact scores are the censored likelihood without censored reports: the high
+// column carries the observed tail count, matching exact_tail_loglik.
+// [[Rcpp::export(.zcurve_EM_fit_fast_RCpp)]]
+List zcurve_EM_fit_fast_RCpp(NumericVector x, NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b, double sig_level,
+                 int max_iter, double criterion) {
+  return fit_censored(x, NumericVector(x.size(), 1.0), NumericVector(0), NumericVector(0), NumericVector(0),
+                      mu, sigma, theta, a, b, max_iter, criterion);
 }
 
 // [[Rcpp::export(.zcurve_EMc_fit_fast_RCpp)]]
