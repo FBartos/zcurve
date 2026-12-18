@@ -253,10 +253,11 @@ test_that("the low-rank Bell-McCaffrey df matches the dense computation", {
     BZ <- diag(U, G) - A %*% t(R_g)
     BZ <- sweep(BZ, 2, colMeans(BZ))
     K  <- tcrossprod(BZ)
-    expect_equal(zcurve:::.bell_mccaffrey_df(U, A, R_g), sum(diag(K))^2 / sum(K^2), tolerance = 1e-10)
+    expect_equal(zcurve:::.bell_mccaffrey_df(U, A, R_g, dense = FALSE), sum(diag(K))^2 / sum(K^2), tolerance = 1e-10)
   }
   # a zero residual covariance has no df; the caller then falls back to the bootstrap
   expect_false(is.finite(zcurve:::.bell_mccaffrey_df(rep(0, 3), matrix(0, 3, 2), matrix(0, 3, 2))))
+  expect_false(is.finite(zcurve:::.bell_mccaffrey_df(rep(0, 3), matrix(0, 3, 2), matrix(0, 3, 2), dense = FALSE)))
 })
 
 test_that("articles with identical results fall back to the cluster bootstrap", {

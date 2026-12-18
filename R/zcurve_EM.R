@@ -533,9 +533,15 @@ NULL
 }
 
 # Satterthwaite df tr(K)^2 / tr(K^2) of K = C M M' C, where M = diag(U) - A t(R_g) and C
-# centres over articles. K is a diagonal plus a low-rank matrix, so this avoids G x G products.
-.bell_mccaffrey_df <- function(U, A, R_g){
+# centres over articles. Up to 500 articles K is formed directly; beyond that, K is a diagonal plus a low-rank matrix, which avoids G x G products.
+.bell_mccaffrey_df <- function(U, A, R_g, dense = length(U) <= 500){
   G  <- length(U)
+  if(dense){
+    # direct form: numerically stable; the low-rank expansion below can cancel when scores are tightly concentrated
+    BZ <- diag(U, G) - A %*% t(R_g)
+    K  <- tcrossprod(sweep(BZ, 2, colMeans(BZ)))
+    return(sum(diag(K))^2 / sum(K^2))
+  }
   d  <- U^2
   # M M' = diag(d) + P0 Q0'
   P0 <- cbind(-U * R_g, -A, A %*% crossprod(R_g))
