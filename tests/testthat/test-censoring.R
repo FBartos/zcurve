@@ -151,6 +151,28 @@ test_that("iteration-limit warnings apply to the joint open-interval bootstrap",
   expect_true(any(grepl("iteration limit", open)))
 })
 
+test_that("component weights are NA when all probability lies above the fitting bound", {
+  dat <- zcurve_data(rep("p < .001", 40))
+  fits <- list(
+    function() zcurve(data = dat, bootstrap = 4, control = list(fit_reps = 2L)),
+    function() zcurve_clustered(dat, "w", bootstrap = 4, control = list(fit_reps = 2L)),
+    function() zcurve_clustered(dat, "b", bootstrap = 4, control = list(fit_reps = 2L)))
+  for(refit in fits){
+    set.seed(1)
+    expect_warning(fit <- refit(), "component weights are undefined")
+    expect_equal(fit$fit$prop_high, 1)
+    expect_equal(unname(fit$coefficients[c("ERR", "EDR")]), c(1, 1))
+    expect_true(all(is.na(fit$fit$weights)) && all(is.na(fit$boot$weights)))
+    expect_true(all(is.na(summary(fit, type = "parameters")$coefficients[, c("Weight", "l.CI", "u.CI")])))
+    expect_equal(unname(summary(fit)$coefficients["EDR", ]), c(1, .95, 1))
+    expect_error(plot(fit), "no estimated in-range mass")
+  }
+  # A bound just below b leaves a trace of in-range mass that the data cannot detect.
+  expect_warning(trace <- zcurve(z.lb = rep(5.99, 50), z.ub = rep(Inf, 50), bootstrap = FALSE,
+                                 control = list(fit_reps = 2L)), "component weights are undefined")
+  expect_true(all(is.na(trace$fit$weights)))
+})
+
 test_that("a few repeated star categories flag weak identification", {
   dat <- zcurve_data(rep(c("<.05", "<.01", "<.001"), each = 120), p_graded = TRUE)
   expect_warning(zcurve(data = dat, bootstrap = FALSE, control = list(fit_reps = 2L)),

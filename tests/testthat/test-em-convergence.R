@@ -115,3 +115,18 @@ test_that("a start with NaN weights is retried from equal weights", {
   expect_true(is.finite(fit$Q))
   expect_equal(sum(fit$weights), 1)
 })
+
+test_that("a pruning retry never returns a worse fit than its start", {
+  # The third component explains part of one report with a weight near 1e-11, small
+  # enough to be pruned. Short fits used to return the pruned, less likely weights.
+  # Whether the fit stalls here depends on roundoff, so other platforms may not prune.
+  mu <- c(2.7, 2.9, 5.9)
+  p  <- 0.514076521312413  # optimum of the first weight without the third component
+  for (delta in c(-2.9e-8, 2.9e-8)) {
+    theta <- c(p + delta, 1 - p - delta, 2.5e-11)
+    fit_Q <- function(iter) zcurve:::.zcurve_EMc_fit_fast_RCpp(
+      c(rep(mu[1:2], each = 200), rep(7, 400)), 6 - 1e-9, 6.1, mu, rep(.25, 3), theta / sum(theta),
+      stats::qnorm(.975), 6, .05, iter, 1e-6)$Q
+    expect_true(all(vapply(1:6, fit_Q, numeric(1)) >= fit_Q(0) - 1e-10))
+  }
+})

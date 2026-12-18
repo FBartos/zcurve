@@ -211,7 +211,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   if (object$N_sig < 300) {
     warning("The z-curve method is meant for large samples of test statistics. It might produce undercoverage and biased estimates of EDR in small sample sizes.", call. = FALSE, immediate. = TRUE)
   }
-  if (method == "EM" && any(fit$weights > .90)) {
+  if (method == "EM" && .has_in_range_mass(object) && any(fit$weights > .90)) {
     warning("The z-curve method placed > 90% of weight into a single component. The high weight concentration might be indicative of unreliable EDR estimates (e.g., the model is unable to estimate components of low power).", call. = FALSE, immediate. = TRUE)
   }
 
@@ -263,8 +263,24 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
   }
   
   
+  if(method == "EM") object <- .drop_undefined_weights(object)
+  
   class(object) <- "zcurve"
   return(object)
+}
+
+# The weights are conditional on Z <= b. Without estimated mass there (less than a
+# millionth of a result, which the likelihood cannot tell from zero) they are
+# undefined, and the fitter hands back its random starting values or roundoff.
+.has_in_range_mass <- function(object) object$N_used * (1 - object$fit$prop_high) > 1e-6
+
+.drop_undefined_weights <- function(object){
+  if(.has_in_range_mass(object)) return(object)
+  warning("The fit places all probability above the upper fitting bound, so the component weights are undefined and reported as NA. ERR and EDR equal 1 only because results above the bound are assumed to have power 1.",
+          call. = FALSE)
+  object$fit$weights[] <- NA_real_
+  if(!is.null(object$boot)) object$boot$weights[] <- NA_real_
+  object
 }
 
 .snap_z_cutoff <- function(x, cutoff){
@@ -392,8 +408,9 @@ print.zcurve         <- function(x, ...){
 #'
 #' @details Profile intervals contain every rate whose constrained fit lowers the
 #' log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
-#' a finer grid of component means than the point estimate, so an interval can, in
-#' rare cases, exclude the estimate reported beside it.
+#' a finer grid of component means than the point estimate, so in rare cases the
+#' estimate would fall outside its interval. The nearer bound is then moved to the
+#' estimate, which can only widen the interval.
 #'
 #' For clustered fits the likelihood still treats results as independent, so the
 #' cutoff is adjusted for each rate. It is multiplied by an article-level sandwich
@@ -473,8 +490,9 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
     profile_CI <- if(ci == "profile") .zcurve_EM_profile(object, conf.level) else NULL
     if(!is.null(profile_CI)){
       ci_type <- if(is.null(attr(profile_CI, "cluster"))) "profile likelihood" else "cluster-robust profile likelihood"
-      l.CI <- profile_CI[, 1]
-      u.CI <- profile_CI[, 2]
+      # The interval and the estimate use different grids: stretch it to include the estimate.
+      l.CI <- pmin(profile_CI[, 1], stats::coef(object)[1:2])
+      u.CI <- pmax(profile_CI[, 2], stats::coef(object)[1:2])
     }else if(!is.null(object$boot)){
       ci_type <- "bootstrap"
       l.CI <- c(stats::quantile(object$coefficients_boot$ERR, probs = 0.5 - conf.level/2),
@@ -559,8 +577,9 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
         M_u.CI <- NULL
       }
 
-      W_l.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 - conf.level/2)
-      W_u.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 + conf.level/2)
+      # na.rm only matters for undefined weights, which are NA in every draw
+      W_l.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 - conf.level/2, na.rm = TRUE)
+      W_u.CI <- apply(object$boot$weights,2,stats::quantile, probs = 0.5 + conf.level/2, na.rm = TRUE)
       
     }else{
       M_l.CI <- NULL
@@ -741,6 +760,8 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
     cex.lab <- additional$cex.lab
   }
   
+  if(anyNA(x$fit$weights)) stop("There is no estimated in-range mass to plot.", call. = FALSE)
+  
   # set breaks for the histogram
   br1 <- seq(x$control$a, x$control$b, .20)
   br2 <- seq(0, x$control$a, .20)
@@ -903,7 +924,7 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
                                                       .r2d(obs_proportion$conf.int[2]), "]"),
                      adj = c(0, 0), cex = cex.anno)
       
-      if(!is.null(x_summary$model$ci_type)){  # profile intervals need no bootstrap draws
+      if("l.CI" %in% colnames(x_summary$coefficients)){
         graphics::text(x.anno, y_max*y.anno[5] , paste0("Expected discovery rate:"),
                        adj = c(0, 0), cex = cex.anno)
         graphics::text(x.anno, y_max*y.anno[6] , paste0(.r2d(x_summary$coefficients["EDR","Estimate"]), "  95% CI [", .r2d(x_summary$coefficients["EDR","l.CI"]), " ,",
@@ -1085,7 +1106,7 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
           label = .data[["label"]]), 
         hjust = 0, vjust = 0, size = ggplot2_base_size*cex.anno)
       
-      if(!is.null(x_summary$model$ci_type)){
+      if("l.CI" %in% colnames(x_summary$coefficients)){
         out <- out + ggplot2::geom_text(
           data    = data.frame(
             x     = x.anno,

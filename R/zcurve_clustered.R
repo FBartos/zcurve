@@ -143,6 +143,8 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   }
   
   
+  object <- .drop_undefined_weights(object)
+  
   class(object) <- c("zcurve", "zcurve.clustered")
   return(object)
 }

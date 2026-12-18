@@ -551,6 +551,9 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
   int iter = 0;
   bool stalled = false;
   int retries = 0;
+  // Best point before a pruning retry, returned unless the retry does at least as well.
+  double best_Q = R_NegInf;
+  NumericVector best_mass;
   NumericVector score(K + 1), resp(K + 1);
   for (;;) {
     Q = mixture_loglik(density, weight, n, mass, score, resp);
@@ -578,7 +581,7 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
     const double gap = free_mass > 0 ? top - free_resp / free_mass : 0;
     // stalled: no update could raise Q in double precision, so the remaining gain
     // is below roundoff even if the score gap is not.
-    if (stalled && gap > criterion && retries++ <= K) {
+    if (iter < max_iter && stalled && gap > criterion && retries++ <= K) {
       // A tiny positive weight can cap every step below roundoff. Set such weights
       // to zero (losing a negligible amount of Q) so the boundary steps can work.
       NumericVector pruned = clone(mass), no_score(0);
@@ -591,6 +594,10 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
         for (int k = 0; k <= K; ++k) if (k != fixed) pruned[k] *= free_mass / kept;
         // Keep the old weights if a pruned component was the only one explaining a report.
         if (std::isfinite(mixture_loglik(density, weight, n, pruned, no_score))) {
+          if (Q > best_Q) {
+            best_Q = Q;
+            best_mass = clone(mass);
+          }
           mass = pruned;
           stalled = false;
           continue;
@@ -615,6 +622,10 @@ List fit_censored(NumericVector x, NumericVector x_w, NumericVector lb, NumericV
     }
     stalled = !(Q_step > Q);
     ++iter;
+  }
+  if (best_Q > Q) {
+    Q = best_Q;
+    mass = best_mass;
   }
 
   // Existing estimate and plot methods take weights conditional on Z <= b.
@@ -1081,6 +1092,7 @@ double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const Num
   };
   double Fv = F(mass, score);
   for (int iter = 0; iter < max_iter; ++iter) {
+    Rcpp::checkUserInterrupt();
     const double F_start = Fv;
     std::vector<double> g(M);
     double nu = 0, top = R_NegInf;
