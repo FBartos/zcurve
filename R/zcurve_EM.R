@@ -456,6 +456,9 @@ NULL
   x   <- x[sig]
   id  <- id[sig]
   # a result without an article ID is its own article
+  if(anyNA(id))
+    warning(sprintf(paste0("%i significant results have no article ID and are treated as separate articles ",
+                           "in the cluster-robust intervals."), sum(is.na(id))), call. = FALSE)
   id  <- ifelse(is.na(id), paste0("\001", seq_along(id)), as.character(id))
   id  <- match(id, unique(id))
   # Simulations: with one article holding 40% or more of the significant results, worst-case
@@ -472,9 +475,10 @@ NULL
   fit <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, 0, drop = FALSE],
                                  cutoff = stats::qchisq(conf.level, 1), tol = 1e-6, max_iter = 1000L)
   adj <- .profile_cluster_adjustment(x, id, mu, a, b, fit$weights, coef)
-  cutoff <- stats::qf(conf.level, 1, pmax(adj["df", ], 1)) * adj["S", ]
+  cutoff <- stats::qf(conf.level, 1, adj["df", ]) * adj["S", ]
   # e.g. articles with identical score totals: no usable sandwich, keep the bootstrap
-  if(!all(is.finite(cutoff) & adj["S", ] > 1e-8))
+  # tr(K)^2 / tr(K^2) >= 1 for any K, so a df below 1 or not finite means roundoff in a degenerate K
+  if(!all(is.finite(cutoff) & adj["S", ] > 1e-8 & is.finite(adj["df", ]) & adj["df", ] >= 1 - 1e-8))
     return(NULL)
 
   ci <- sapply(1:2, function(j){

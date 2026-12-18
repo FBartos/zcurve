@@ -255,6 +255,8 @@ test_that("the low-rank Bell-McCaffrey df matches the dense computation", {
     K  <- tcrossprod(BZ)
     expect_equal(zcurve:::.bell_mccaffrey_df(U, A, R_g), sum(diag(K))^2 / sum(K^2), tolerance = 1e-10)
   }
+  # a zero residual covariance has no df; the caller then falls back to the bootstrap
+  expect_false(is.finite(zcurve:::.bell_mccaffrey_df(rep(0, 3), matrix(0, 3, 2), matrix(0, 3, 2))))
 })
 
 test_that("articles with identical results fall back to the cluster bootstrap", {
@@ -271,5 +273,6 @@ test_that("results without an article ID count as separate articles", {
   set.seed(16)
   z  <- simulate_z(60, c(0, 2, 4), c(.5, .35, .15))
   id <- c(rep(1:20, each = 2), rep(NA, 20))
-  expect_equal(unclass(clustered_profile(z, id)), unclass(clustered_profile(z, c(rep(1:20, each = 2), 21:40))))
+  expect_warning(ci <- clustered_profile(z, id), "20 significant results have no article ID")
+  expect_equal(unclass(ci), unclass(clustered_profile(z, c(rep(1:20, each = 2), 21:40))))
 })
