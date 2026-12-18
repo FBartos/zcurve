@@ -5,6 +5,7 @@
 ## version 2.6.1
 
 - EM fits with fixed component means now reach the maximum likelihood. Plain EM moves slowly along the nearly flat likelihood and cannot move a weight away from zero. Bootstrap refits started at the fitted weights, so a component fitted at the boundary stayed at zero in every resample, and its interval collapsed to [0, 0], as Erik van Zwet pointed out. Other fits stopped while EDR could still move by several percentage points: about a third of bootstrap refits at 300 or more results reached `max_iter_boot`. Each iteration now takes a damped Newton step on the mixture weights, which can bring a zero weight back, and falls back to an EM step if the Newton step does not improve the fit. A fit stops only when the score bound on the remaining improvement is below `criterion` or `criterion_boot`. Fits converge in about 10 iterations, and bootstraps run 10 to 60 times faster. Point estimates change slightly, and bootstrap intervals are wider where they had collapsed. This applies to point fits, starting fits, bootstraps and clustered fits. The type 2 model with estimated means still uses plain EM.
+- When a fit places all probability above the upper fitting bound (possible when every informative result is an open bound, e.g., only "p < .001"), the component weights are undefined. They are now reported as `NA` with a warning.
 
 ## version 2.6.0
 
