@@ -208,6 +208,20 @@ test_that("copying every result within its article leaves cluster-robust interva
   expect_equal(attr(copied, "cluster")["df", ], attr(single, "cluster")["df", ], tolerance = 1e-6)
 })
 
+test_that("EDR uses the chi-square cutoff and ERR the F cutoff", {
+  set.seed(17)
+  z   <- simulate_z(40, c(0, 2, 4), c(.5, .35, .15))
+  ci  <- clustered_profile(z, rep(1:10, each = 4))
+  adj <- attr(ci, "cluster")
+  at  <- function(j, cutoff){
+    f <- zcurve:::.zcurve_EM_profile_RCpp(z, quarter, stats::qnorm(.975), 6, rate_coef()[, j, drop = FALSE],
+                                          cutoff * adj["S", j], 1e-6, 1000L)
+    c(f$lower, f$upper)
+  }
+  expect_equal(unname(ci["EDR", ]), 1 / rev(at(1, stats::qchisq(.95, 1))), tolerance = 1e-6)
+  expect_equal(unname(ci["ERR", ]), at(2, stats::qf(.95, 1, adj["df", 2])), tolerance = 1e-6)
+})
+
 test_that("one result per article gives intervals close to the unclustered profile", {
   set.seed(12)
   z <- simulate_z(300, c(0, 1, 3), c(.6, .3, .1))

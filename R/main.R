@@ -398,11 +398,17 @@ print.zcurve         <- function(x, ...){
 #' For clustered fits the likelihood still treats results as independent, so the
 #' cutoff is adjusted for each rate. It is multiplied by an article-level sandwich
 #' design effect along that rate, computed on the components with positive fitted
-#' weight, and \code{qchisq(conf.level, 1)} is replaced by \code{qf(conf.level, 1, df)}.
-#' The degrees of freedom \code{df} are those of Bell and McCaffrey for that sandwich,
-#' under a working model in which results within an article are perfectly correlated.
+#' weight. For the ERR, \code{qchisq(conf.level, 1)} is also replaced by
+#' \code{qf(conf.level, 1, df)}, which widens the interval when few articles carry the
+#' information. The degrees of freedom \code{df} are those of Bell and McCaffrey for that
+#' sandwich, under a working model in which results within an article are perfectly
+#' correlated. The EDR keeps the chi-square cutoff, which was already conservative for it
+#' in simulations.
 #' The intervals target the rates of the significant results (each result counts once),
-#' as the point estimate does. They can undercover when one article dominates, so a
+#' as the point estimate does. They assume that each result was selected for its own
+#' significance. If articles are selected as a whole (e.g., only when a focal test is
+#' significant), the ERR interval can undercover, increasingly so in large datasets.
+#' The intervals can also undercover when one article dominates, so a
 #' warning is given when one article contributes 40% or more of the significant results.
 #'
 #' @return Summary of a z-curve object

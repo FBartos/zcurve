@@ -270,7 +270,7 @@ test_that("z-curve clustered works", {
       ""                                                                                                     ,
       "    Estimate  l.CI  u.CI"                                                                             ,
       "ERR    0.788 0.720 0.846"                                                                             ,
-      "EDR    0.758 0.352 0.845"                                                                             ,
+      "EDR    0.758 0.356 0.844"                                                                             ,
       ""                                                                                                     ,
       "Model converged in N + N iterations"                                                               ,
       "Test results: 500 supplied, 299 significant (ODR = 0.60, 95% CI [0.55, 0.64]).",

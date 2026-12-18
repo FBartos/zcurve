@@ -446,8 +446,10 @@ NULL
 # profile statistic of a target is approximately S times an F(1, df) variable: S is the
 # article-level sandwich design effect along the target (computed on the components with
 # positive fitted weight), and df the Bell-McCaffrey degrees of freedom of that sandwich
-# under a working model with perfectly correlated results within an article. Each target
-# gets its own cutoff, qf(conf.level, 1, df) * S.
+# under a working model with perfectly correlated results within an article. ERR uses the
+# cutoff qf(conf.level, 1, df) * S. EDR uses qchisq(conf.level, 1) * S: its profile statistic
+# falls below the chi-square reference in most simulated populations, so that cutoff is
+# already conservative and the F correction only widened the interval.
 .zcurve_EM_profile_clustered <- function(x, id, mu, control, coef, conf.level){
 
   a   <- control$a
@@ -479,7 +481,8 @@ NULL
   # tr(K)^2 / tr(K^2) >= 1 for any K, so a df below 1 or not finite means roundoff in a degenerate K
   if(!all(is.finite(adj) & adj["S", ] > 1e-8 & adj["df", ] >= 1 - 1e-8))
     return(NULL)
-  cutoff <- stats::qf(conf.level, 1, pmax(adj["df", ], 1)) * adj["S", ]
+  # targets in the order of coef: EDR, ERR
+  cutoff <- c(stats::qchisq(conf.level, 1), stats::qf(conf.level, 1, max(adj["df", 2], 1))) * adj["S", ]
 
   ci <- sapply(1:2, function(j){
     f <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, j, drop = FALSE],
