@@ -1,4 +1,4 @@
-## version 2.7.0
+## version 2.6.2
 
 - `summary()` now reports profile likelihood intervals for ERR and EDR by default for EM fits of exact z-scores. They need no bootstrap and no `ERR.adj`/`EDR.adj` widening. In simulations of six populations, coverage was at least 92%, and ERR intervals were 15% narrower on average than the adjusted bootstrap intervals. Censored, weighted clustered, density and estimated-means fits keep bootstrap intervals, and `ci = "bootstrap"` restores them for any fit. Printed summaries state which interval was used. With the default component means, the intervals use a finer grid of means than the estimate. Means set in `control` are used as they are.
 - `ERR()`, `EDR()` and the other estimate functions accept `ci` and `conf.level`.
