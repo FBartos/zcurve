@@ -448,18 +448,32 @@ NULL
   return(control)
 }
 
+# The 95% intervals are stored with the fit, other levels are computed on request.
+.get_profile_CI <- function(object, conf.level){
+  if(!is.null(object$version) && isTRUE(all.equal(conf.level, .95)))
+    return(object$profile_CI)
+  .zcurve_EM_profile(object, conf.level)
+}
+
 # Profile likelihood intervals for EDR and ERR from exact scores, on means 0, 0.25, ..., b
-# with unit SDs and the class above b as its own component (power 1). Cluster bootstrap
-# fits (zcurve_clustered, method "b") get the article-level adjustment below. Returns NULL
-# for other fits (censored or weighted ones among them).
+# (or the means set by the user) with unit SDs and the class above b as its own component
+# (power 1). Cluster bootstrap fits (zcurve_clustered, method "b") get the article-level
+# adjustment below. Returns NULL for other fits (censored or weighted ones among them).
 .zcurve_EM_profile <- function(object, conf.level = 0.95){
 
   if(length(conf.level) != 1 || !is.finite(conf.level) || conf.level <= 0 || conf.level >= 1)
     stop("'conf.level' must be a single number between 0 and 1.", call. = FALSE)
 
-  control   <- object$control
   clustered <- identical(object$method, "EM (bootstrapped)")
-  if(!(identical(object$method, "EM") || clustered) || control$type != 1 || nrow(object$data_censoring) > 0)
+  if(!identical(object$method, "EM") && !clustered)
+    return(NULL)
+  # Older versions stored the data, the fitting range or the target differently.
+  if(is.null(object$version))
+    stop("This z-curve was fitted with an older version of the package. Refit it to obtain profile ",
+         "likelihood intervals, or use summary(..., ci = \"bootstrap\") for the stored bootstrap intervals.", call. = FALSE)
+
+  control <- object$control
+  if(control$type != 1 || nrow(object$data_censoring) > 0)
     return(NULL)
   if(!is.null(control$sigma) && any(control$sigma != 1))
     return(NULL)
@@ -471,12 +485,16 @@ NULL
   if(control$a > 5)
     return(NULL)
 
-  # The quarter grid must refine the fitted model (contain its means) and stay small
-  # enough for the dense Newton solve.
-  if(control$b > 14.75)
-    return(NULL)
-  mu <- seq(0, control$b, by = .25)
-  if(!all(vapply(control$mu, function(m) any(abs(mu - m) < 1e-9), logical(1))))
+  # The default means are refined to a quarter grid that contains them, so effects between
+  # whole numbers are covered. Means set by the user define the model and are used as they are.
+  # The dense Newton solve needs a small grid (b = 14.75 gives 60 means).
+  mu <- control$mu
+  if(isTRUE(all.equal(mu, 0:6))){
+    if(control$b < 6 || control$b > 14.75)
+      return(NULL)
+    mu <- seq(0, control$b, by = .25)
+  }
+  if(length(mu) > 60)
     return(NULL)
 
   # Censored intervals starting at b are known to lie above it.
@@ -505,23 +523,21 @@ NULL
 # cutoff qf(conf.level, 1, df) * S. EDR uses qchisq(conf.level, 1) * S: its profile statistic
 # falls below the chi-square reference in most simulated populations, so that cutoff is
 # already conservative and the F correction only widened the interval.
+# Neither cutoff goes below qchisq(conf.level, 1), so the interval is never narrower than the
+# unclustered one. Articles with offsetting results have nearly equal score totals, S close to
+# zero, and the interval would otherwise collapse around the estimate.
 .zcurve_EM_profile_clustered <- function(x, id, mu, control, coef, conf.level){
 
   a   <- control$a
   b   <- control$b
   sig <- x > a
   x   <- x[sig]
-  id  <- id[sig]
-  # a result without an article ID is its own article
-  if(anyNA(id))
-    warning(sprintf(paste0("%i significant results have no article ID and are treated as separate articles ",
-                           "in the cluster-robust intervals."), sum(is.na(id))), call. = FALSE)
-  id  <- ifelse(is.na(id), paste0("\001", seq_along(id)), as.character(id))
-  id  <- match(id, unique(id))
+  id  <- match(id[sig], unique(id[sig]))
   # Simulations: with one article holding 40% or more of the significant results, worst-case
-  # coverage of these intervals fell to 86-92%; below that it stayed near nominal.
+  # coverage of these intervals fell to 86-92%; below that it stayed near nominal. The warning
+  # starts at 10%, which is already unusual for a literature.
   share <- max(tabulate(id)) / length(id)
-  if(share >= .4)
+  if(share >= .1)
     warning(sprintf(paste0("One article contributes %.0f%% of the significant results. ",
                            "Cluster-robust intervals can undercover when a single article dominates."), 100 * share),
             call. = FALSE)
@@ -532,12 +548,17 @@ NULL
   fit <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, 0, drop = FALSE],
                                  cutoff = stats::qchisq(conf.level, 1), tol = 1e-6, max_iter = 1000L)
   adj <- .profile_cluster_adjustment(x, id, mu, a, b, fit$weights, coef)
-  # e.g. articles with identical score totals: no usable sandwich, keep the bootstrap
+  # S at roundoff level (e.g. articles with identical results): the unclustered cutoff applies
+  flat <- !is.finite(adj["S", ]) | adj["S", ] <= 1e-8
   # tr(K)^2 / tr(K^2) >= 1 for any K, so a df below 1 or not finite means roundoff in a degenerate K
-  if(!all(is.finite(adj) & adj["S", ] > 1e-8 & adj["df", ] >= 1 - 1e-8))
+  # and no usable sandwich: keep the bootstrap
+  if(any(!flat & !(is.finite(adj["df", ]) & adj["df", ] >= 1 - 1e-8)))
     return(NULL)
   # targets in the order of coef: EDR, ERR
-  cutoff <- c(stats::qchisq(conf.level, 1), stats::qf(conf.level, 1, max(adj["df", 2], 1))) * adj["S", ]
+  unclustered <- stats::qchisq(conf.level, 1)
+  cutoff      <- rep(unclustered, 2)
+  if(!flat[1]) cutoff[1] <- max(unclustered, unclustered * adj["S", 1])
+  if(!flat[2]) cutoff[2] <- max(unclustered, stats::qf(conf.level, 1, max(adj["df", 2], 1)) * adj["S", 2])
 
   ci <- sapply(1:2, function(j){
     f <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, j, drop = FALSE],
@@ -555,7 +576,7 @@ NULL
 }
 
 # Design effect S and Bell-McCaffrey df for each column of coef (a linear target in the
-# weights w on the quarter grid plus the class above b), with articles id = 1..G.
+# weights w on the means mu plus the class above b), with articles id = 1..G.
 .profile_cluster_adjustment <- function(x, id, mu, a, b, w, coef){
 
   G   <- max(id)

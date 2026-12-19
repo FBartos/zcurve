@@ -63,6 +63,8 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
     stop("The 'data' input must be created by the `zcurve_data()` function. See `?zcurve_data()` for more information.")
   }
   
+  data <- .fill_missing_id(data)
+  
   # create results object
   object            <- NULL
   object$call       <- match.call()
@@ -146,8 +148,25 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   object <- .drop_undefined_weights(object)
   
+  # fits without a version predate the stored profile intervals
+  object$version    <- unname(getNamespaceVersion("zcurve"))
+  object$profile_CI <- .zcurve_EM_profile(object)
+  
   class(object) <- c("zcurve", "zcurve.clustered")
   return(object)
+}
+
+# A result without an article ID is its own article. Exact and censored results share the IDs.
+.fill_missing_id <- function(data){
+  n_precise <- length(data$precise$id)
+  id        <- c(data$precise$id, data$censored$id)
+  missing   <- is.na(id)
+  if(!any(missing)) return(data)
+  warning(sum(missing), " results have no article ID and are treated as separate articles.", call. = FALSE)
+  id[missing] <- max(id, 0, na.rm = TRUE) + seq_len(sum(missing))
+  data$precise$id  <- id[seq_len(n_precise)]
+  data$censored$id <- id[n_precise + seq_along(data$censored$id)]
+  data
 }
 
 .zcurve_EM_b          <- function(z, z_id, lb, ub, b_id, control, bootstrap, parallel){
