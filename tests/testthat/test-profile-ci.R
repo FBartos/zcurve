@@ -133,7 +133,7 @@ test_that("intervals are stretched to include the estimate", {
   raw <- zcurve:::.zcurve_EM_profile(fit)
   est <- coef(fit)[c("ERR", "EDR")]
   expect_true(any(est < raw[, 1] | est > raw[, 2]))
-  tab <- summary(fit, all = TRUE)$coefficients
+  expect_warning(tab <- summary(fit, all = TRUE)$coefficients, "outside its profile likelihood interval")
   expect_equal(unname(tab[c("ERR", "EDR"), "l.CI"]), unname(pmin(raw[, 1], est)))
   expect_equal(unname(tab[c("ERR", "EDR"), "u.CI"]), unname(pmax(raw[, 2], est)))
   expect_true(all(tab[, "l.CI"] <= tab[, "Estimate"] & tab[, "Estimate"] <= tab[, "u.CI"]))
@@ -146,6 +146,61 @@ test_that("estimate helpers return profile intervals without a bootstrap", {
   expect_equal(unlist(EDR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["EDR", "l.CI"], u.CI = tab["EDR", "u.CI"]))
   expect_equal(unlist(ERR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["ERR", "l.CI"], u.CI = tab["ERR", "u.CI"]))
   expect_equal(unlist(Soric(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["Soric FDR", "l.CI"], u.CI = tab["Soric FDR", "u.CI"]))
+})
+
+test_that("estimate helpers pass the interval type and level to summary", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = 20))
+  rows <- list(ERR = ERR, EDR = EDR, "Soric FDR" = Soric, "File Drawer R" = file_drawer_ration,
+               "Expected N" = expected_n, "Missing N" = missing_n)
+  for (arg in list(list(), list(ci = "bootstrap"), list(conf.level = .8))) {
+    tab <- do.call(summary, c(list(fit, all = TRUE), arg))$coefficients
+    for (row in names(rows))
+      expect_equal(unlist(do.call(rows[[row]], c(list(fit), arg))[c("Estimate", "l.CI", "u.CI")]), tab[row, ])
+  }
+})
+
+test_that("ignored or unavailable interval options give a warning", {
+  set.seed(7)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  fit <- suppressWarnings(zcurve(z, bootstrap = 20))
+  expect_silent(summary(fit))
+  expect_warning(summary(fit, ERR.adj = 0), "apply only to bootstrap intervals")
+  expect_silent(summary(fit, ci = "bootstrap", ERR.adj = 0, EDR.adj = 0))
+  kd <- suppressWarnings(zcurve(z, method = "density", bootstrap = 20))
+  expect_silent(summary(kd))
+  expect_warning(summary(kd, ci = "profile"), "Returning bootstrap intervals")
+  kd$boot <- NULL
+  expect_warning(summary(kd, ci = "profile"), "estimates without intervals")
+})
+
+test_that("95% intervals are stored with the fit", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = FALSE))
+  expect_equal(fit$profile_CI, zcurve:::.zcurve_EM_profile(fit))
+  fit$data <- NULL  # summary reads the stored intervals
+  expect_equal(unname(summary(fit)$coefficients[, c("l.CI", "u.CI")]), unname(fit$profile_CI))
+})
+
+test_that("fits from older versions ask for a refit", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = 20))
+  old <- fit
+  old$version <- old$profile_CI <- old$tail_at_b <- NULL
+  old$data_censoring <- NULL  # absent before censoring was supported
+  expect_error(summary(old), "Refit it")
+  expect_error(EDR(old), "Refit it")
+  expect_equal(summary(old, ci = "bootstrap")$coefficients, summary(fit, ci = "bootstrap")$coefficients)
+  expect_equal(EDR(old, ci = "bootstrap"), EDR(fit, ci = "bootstrap"))
+})
+
+test_that("printed interval labels match the level and the rows", {
+  set.seed(7)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  fit <- suppressWarnings(zcurve(z, bootstrap = FALSE))
+  expect_output(print(summary(fit, conf.level = .995)), "ERR and EDR 99.5% CIs: profile likelihood.", fixed = TRUE)
+  kd1 <- suppressWarnings(zcurve(z, method = "density", bootstrap = 20, control = list(model = "KD1")))
+  expect_output(print(summary(kd1)), "\nERR 95% CIs: bootstrap.", fixed = TRUE)
 })
 
 test_that("annotated plots show profile intervals without a bootstrap", {
