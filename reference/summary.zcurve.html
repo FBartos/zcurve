@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">zcurve</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.3</span>
       </span>
     </div>
 
@@ -118,8 +118,10 @@ component means are refined to 0, 0.25, ..., <code>b</code>. Means set in <code>
 are used as they are. It is available for EM fits of exact z-scores with fixed
 component means, unit standard deviations, the default fitting cutoff <code>a</code> (up to
 5) and a finite <code>b</code> (from 6 to 14.75 with the default means), and does not need
-bootstrap samples. Other fits, and <code>ci = "bootstrap"</code>, use percentile
-bootstrap intervals widened by <code>ERR.adj</code> and <code>EDR.adj</code>.</p></dd>
+bootstrap samples. Cluster bootstrap fits from <code>zcurve_clustered(method = "b")</code>
+get cluster-robust profile intervals (see Details). Other fits, and
+<code>ci = "bootstrap"</code>, use percentile bootstrap intervals widened by
+<code>ERR.adj</code> and <code>EDR.adj</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -138,8 +140,27 @@ are computed on a finer grid than the point estimate, so in rare cases the
 estimate would fall outside its interval. The nearer bound is then moved to the
 estimate, which can only widen the interval, and a warning is given.</p>
 <p>The 95% profile intervals are computed when the model is fitted. Other levels are
-computed on request. Fits created by versions before 2.6.2 do not contain what
-profile intervals need: refit them, or use <code>ci = "bootstrap"</code>.</p>
+computed on request. Fits created by versions before 2.6.2 (2.6.3 for clustered fits) do
+not contain what profile intervals need: refit them, or use <code>ci = "bootstrap"</code>.</p>
+<p>For clustered fits the likelihood still treats results as independent, so the
+cutoff is adjusted for each rate. It is multiplied by an article-level sandwich
+design effect along that rate, computed on the components with positive fitted
+weight. For the ERR, <code>qchisq(conf.level, 1)</code> is also replaced by
+<code>qf(conf.level, 1, df)</code>, which widens the interval when few articles carry the
+information. The degrees of freedom <code>df</code> are those of Bell and McCaffrey for that
+sandwich, under a working model in which results within an article are perfectly
+correlated. The EDR keeps the chi-square cutoff, which was already conservative for it
+in simulations. Neither cutoff goes below <code>qchisq(conf.level, 1)</code>, so the intervals
+are never narrower than those of an unclustered fit. Without this limit they would shrink
+towards a single value when results within articles offset each other.
+The intervals target the rates of the significant results (each result counts once),
+as the point estimate does. They assume that each result was selected for its own
+significance. If articles are selected as a whole (e.g., only when a focal test is
+significant), the ERR interval can undercover, increasingly so in large datasets.
+The intervals can also undercover when one article dominates, so a
+warning is given when one article contributes 10% or more of the significant results.
+A warning is also given when 15 or fewer articles contribute and the upper limit of the
+EDR interval is below .30, where the EDR interval covered less often in simulations.</p>
     </div>
     <div id="see-also">
     <h2>See also</h2>

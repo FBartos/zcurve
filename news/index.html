@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">zcurve</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">2.6.3</span>
       </span>
     </div>
 
@@ -47,6 +47,14 @@
       <small>Source: <a href="https://github.com/FBartos/zcurve/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="2.6.3" id="version-263">version 2.6.3<a class="anchor" aria-label="anchor" href="#version-263"></a></h2>
+<ul><li>
+<code>zcurve_clustered(method = "b")</code> fits of exact z-scores get cluster-robust profile likelihood intervals, which account for dependent results within articles. In simulations they covered better than the adjusted cluster bootstrap with few articles, at the cost of wider intervals. They are never narrower than the intervals of an unclustered fit. A warning is given when one article contributes 10% or more of the significant results, or when 15 or fewer articles give a low EDR. Censored and weighted (<code>method = "w"</code>) fits keep bootstrap intervals.</li>
+<li>
+<code><a href="../reference/zcurve_clustered.html">zcurve_clustered()</a></code> treats results without an article ID as separate articles. The cluster bootstrap previously dropped them.</li>
+<li>Clustered <code>method = "b"</code> fits created by earlier versions must be refitted to obtain profile intervals.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="page-header" data-toc-text="2.6.2" id="version-262">version 2.6.2<a class="anchor" aria-label="anchor" href="#version-262"></a></h2>
 <ul><li>
