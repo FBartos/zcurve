@@ -110,3 +110,16 @@ test_that("bootstrap draws of the EM model are not reported as intervals for the
   expect_identical(colnames(s$coefficients), "Estimate")
   expect_true("l.CI" %in% colnames(summary(fit)$coefficients))
 })
+
+test_that("warnings about intervals describe the average, not the EM fit", {
+  fit <- average(z_mixed)
+  expect_silent({ODR(fit); significant_n(fit); included_n(fit)})
+  # no profile with more than 60 component means: only the message for the average is given
+  many <- suppressWarnings(zcurve(z_mixed, bootstrap = 5, control = c(small, list(mu = seq(0, 6, length.out = 61)))))
+  expect_identical(capture_warnings(s <- summary(many, ci = "profile")) , capture_warnings(summary(many, ci = "bootstrap")))
+  expect_identical(colnames(s$coefficients), "Estimate")
+  # an estimate outside the profile interval extends it
+  fit$coefficients[["EDR"]] <- .999
+  expect_warning(s <- summary(fit), "EDR estimate is outside .* instead of the population average")
+  expect_equal(s$coefficients["EDR", "u.CI"], .999)
+})
