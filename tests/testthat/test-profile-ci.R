@@ -328,7 +328,7 @@ test_that("copying every result within its article leaves cluster-robust interva
 test_that("EDR uses the chi-square cutoff and ERR the F cutoff", {
   set.seed(17)
   z   <- simulate_z(40, c(0, 2, 4), c(.5, .35, .15))
-  ci  <- clustered_profile(z, rep(1:10, each = 4))
+  ci  <- suppressWarnings(clustered_profile(z, rep(1:10, each = 4)))  # each article has 10%
   adj <- attr(ci, "cluster")
   at  <- function(j, cutoff){
     f <- zcurve:::.zcurve_EM_profile_RCpp(z, quarter, stats::qnorm(.975), 6, rate_coef()[, j, drop = FALSE],
@@ -375,6 +375,8 @@ test_that("a dominant article triggers a warning", {
   id <- c(rep(1, 20), 2:31)
   expect_warning(clustered_profile(z, id), "40%")
   expect_silent(clustered_profile(z, seq_along(z)))
+  expect_warning(clustered_profile(z, c(rep(1, 5), 2:46)), "One article contributes 10%")
+  expect_silent(clustered_profile(z, c(rep(1, 4), 2:47)))  # 8%
 })
 
 test_that("few articles with a low EDR upper limit trigger a warning", {

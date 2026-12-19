@@ -479,9 +479,10 @@ NULL
   x   <- x[sig]
   id  <- match(id[sig], unique(id[sig]))
   # Simulations: with one article holding 40% or more of the significant results, worst-case
-  # coverage of these intervals fell to 86-92%; below that it stayed near nominal.
+  # coverage of these intervals fell to 86-92%; below that it stayed near nominal. The warning
+  # starts at 10%, which is already unusual for a literature.
   share <- max(tabulate(id)) / length(id)
-  if(share >= .4)
+  if(share >= .1)
     warning(sprintf(paste0("One article contributes %.0f%% of the significant results. ",
                            "Cluster-robust intervals can undercover when a single article dominates."), 100 * share),
             call. = FALSE)

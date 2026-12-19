@@ -89,7 +89,7 @@ as the point estimate does. They assume that each result was selected for its ow
 significance. If articles are selected as a whole (e.g., only when a focal test is
 significant), the ERR interval can undercover, increasingly so in large datasets.
 The intervals can also undercover when one article dominates, so a
-warning is given when one article contributes 40\% or more of the significant results.
+warning is given when one article contributes 10\% or more of the significant results.
 A warning is also given when 15 or fewer articles contribute and the upper limit of the
 EDR interval is below .30, where the EDR interval covered less often in simulations.
 }
