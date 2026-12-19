@@ -290,6 +290,9 @@
 #' needed to include the estimate. Bootstrap intervals are not available for
 #' these estimates. The estimator requires exact, unclustered results and the
 #' default \code{sig_level}, \code{a}, \code{b}, \code{type} and \code{sigma}.
+#' Censored results that do not affect the fitted mixture, such as \code{p < .05},
+#' are accepted and only counted, and those known to lie above \code{b} count as
+#' results above \code{b}.
 #'
 #' Use exact test statistics rather than rounded p-values where possible.
 #' P-values rounded to three decimals bias the EDR upward in both the EM and the

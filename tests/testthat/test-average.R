@@ -123,3 +123,9 @@ test_that("warnings about intervals describe the average, not the EM fit", {
   expect_warning(s <- summary(fit), "EDR estimate is outside .* instead of the population average")
   expect_equal(s$coefficients["EDR", "u.CI"], .999)
 })
+
+test_that("censored results without information about the fit only add to the counts", {
+  fit <- average(z_mixed, z.lb = rep(qnorm(.975), 5), z.ub = rep(Inf, 5))
+  expect_identical(fit$average, average(z_mixed)$average)
+  expect_equal(fit$N_sig, length(z_mixed) + 5)
+})
