@@ -1103,19 +1103,24 @@ double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const Num
     // Newton step on the free face: [H 1; 1' 0] [d; -nu] = [-g; 0].
     std::vector<int> free;
     for (int k = 0; k < M; ++k) if (mass[k] > 0 || g[k] > nu) free.push_back(k);
+    // H is built once: dropping a mass below only removes its row and column.
+    const int f0 = free.size();
+    std::vector<double> H(f0 * f0, 0.0), r(f0);
+    std::vector<int> row(f0);  // row of H for each free mass
+    for (int a = 0; a < f0; ++a) row[a] = a;
+    for (int i = 0; i < n && f0 >= 2; ++i) {
+      if (weight[i] == 0) continue;
+      double prob = 0;
+      for (int k = 0; k < M; ++k) prob += density(k,i) * mass[k];
+      for (int a = 0; a < f0; ++a) r[a] = density(free[a],i) / prob;
+      for (int a = 0; a < f0; ++a)
+        for (int b = 0; b <= a; ++b) H[a*f0+b] -= weight[i] * r[a] * r[b];
+    }
     while (free.size() >= 2) {
       const int f = free.size();
-      std::vector<double> A((f+1)*(f+1), 0.0), d(f+1, 0.0), r(f);
-      for (int i = 0; i < n; ++i) {
-        if (weight[i] == 0) continue;
-        double prob = 0;
-        for (int k = 0; k < M; ++k) prob += density(k,i) * mass[k];
-        for (int a = 0; a < f; ++a) r[a] = density(free[a],i) / prob;
-        for (int a = 0; a < f; ++a)
-          for (int b = 0; b <= a; ++b) A[a*(f+1)+b] -= weight[i] * r[a] * r[b];
-      }
+      std::vector<double> A((f+1)*(f+1), 0.0), d(f+1, 0.0);
       for (int a = 0; a < f; ++a) {
-        for (int b = 0; b < a; ++b) A[b*(f+1)+a] = A[a*(f+1)+b];
+        for (int b = 0; b <= a; ++b) A[a*(f+1)+b] = A[b*(f+1)+a] = H[row[a]*f0+row[b]];
         A[a*(f+1)+a] -= 1e-10 * std::abs(A[a*(f+1)+a]) + 1e-12;
         A[a*(f+1)+f] = -1;
         A[f*(f+1)+a] = 1;
@@ -1126,7 +1131,11 @@ double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const Num
       for (int a = 0; a < f; ++a) finite = finite && std::isfinite(d[a]);
       if (!finite) break;
       for (int a = f - 1; a >= 0; --a)
-        if (mass[free[a]] == 0 && d[a] <= 0) { free.erase(free.begin() + a); dropped = true; }
+        if (mass[free[a]] == 0 && d[a] <= 0) {
+          free.erase(free.begin() + a);
+          row.erase(row.begin() + a);
+          dropped = true;
+        }
       if (dropped) continue;
       double alpha = 1;
       int blocking = -1;
@@ -1193,48 +1202,61 @@ List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double 
   // Stop a crawl once the remaining gain is a negligible part of the likelihood budget.
   const double crawl_gap = cutoff / 2 * 1e-3;
   const double Q_max = maximize_tilted(mle, zero, density, weight, n, tol, max_iter, crawl_gap);
-  const double Q_bound = Q_max - cutoff / 2;
+  const double n_total = n_low + high;
   NumericVector est(coef.ncol()), lower(coef.ncol()), upper(coef.ncol());
   NumericMatrix lower_w(M, coef.ncol()), upper_w(M, coef.ncol());
   NumericVector at;  // weights at the last endpoint
 
   // Smallest c'x on the region, for a linear target c.
   auto endpoint = [&](NumericVector c) -> double {  // sum() of sugar is lazy: force a double
-    const double scale = max(abs(c));
-    NumericVector tilt(M), mass = clone(mle);
-    auto gap = [&](double ls) {  // Q at the tilted optimum minus the bound; decreasing in ls
+    const double scale = max(abs(c)), extreme = min(c), budget = cutoff / 2;
+    NumericVector tilt(M), mass = clone(mle), mass_lo, mass_hi;
+    // Solve for the log tilt ls at which the likelihood drop uses the whole budget. The drop is
+    // nearly quadratic in the tilt, so h = log(drop / budget) is nearly linear in ls with slope 2.
+    double ls = .5 * std::log(n_total * cutoff), lo = R_NegInf, hi = R_PosInf, h_lo = 0, h_hi = 0;
+    double widen = std::log(2.0);
+    int side = 0;
+    for (int it = 0; it < 200; ++it) {
       const double s = std::exp(ls);
       for (int k = 0; k < M; ++k) tilt[k] = s * c[k] / scale;
-      return maximize_tilted(mass, tilt, density, weight, n, tol, max_iter, crawl_gap) - Q_bound;
-    };
-    double lo = std::log(1e-8 * n), hi = std::log(1e4 * n);
-    // Raise the tilt until the bound binds. Over the whole simplex the target is smallest
-    // at the vertex with the smallest coefficient, so if the weights reach that value
-    // inside the region it is the endpoint. Otherwise the optimum approaches that vertex
-    // as the tilt grows, and the bound eventually binds.
-    const double extreme = min(c);
-    while (gap(hi) >= 0) {
-      const double value = sum(mass * c);
-      if (value <= extreme + 1e-12 * std::max(1.0, std::abs(extreme)) || hi > std::log(1e280)) {
-        at = clone(mass);
-        return value;
+      const double drop = Q_max - maximize_tilted(mass, tilt, density, weight, n, tol, max_iter, crawl_gap);
+      if (std::abs(drop - budget) < 10 * tol) break;
+      const double h = std::log(std::max(drop, 1e-3 * tol) / budget);
+      if (h < 0) {
+        // Over the whole simplex the target is smallest at the vertex with the smallest
+        // coefficient, so if the weights reach that value inside the region it is the endpoint.
+        // Otherwise the optimum approaches that vertex as the tilt grows, and the bound binds.
+        if (!std::isfinite(hi) && (ls > std::log(1e280) ||
+            sum(mass * c) <= extreme + 1e-12 * std::max(1.0, std::abs(extreme)))) break;
+        lo = ls; h_lo = h; mass_lo = clone(mass);
+        if (side == 1) h_hi /= 2;
+        side = 1;
+      } else {
+        // A tiny budget can make even the smallest tilt overshoot.
+        if (!std::isfinite(lo) && ls < std::log(1e-120)) { mass = clone(mle); break; }
+        hi = ls; h_hi = h; mass_hi = clone(mass);
+        if (side == -1) h_lo /= 2;
+        side = -1;
       }
-      lo = hi;
-      hi += std::log(1e3);
-    }
-    mass = clone(mle);
-    double g_lo = gap(lo), g_hi = gap(hi);
-    // A tiny likelihood budget can make even the smallest tilt overshoot: go lower.
-    for (int it = 0; g_lo <= 0 && it < 40; ++it) { hi = lo; g_hi = g_lo; lo -= std::log(1e3); mass = clone(mle); g_lo = gap(lo); }
-    if (g_lo <= 0) { at = clone(mle); return sum(mle * c); }
-    // Illinois regula falsi on log s.
-    int side = 0;
-    for (int it = 0; it < 200 && hi - lo > 1e-12; ++it) {
-      const double mid = hi - g_hi * (hi - lo) / (g_hi - g_lo);
-      const double g_mid = gap(mid);
-      if (std::abs(g_mid) < 10 * tol) break;
-      if (g_mid > 0) { lo = mid; g_lo = g_mid; if (side == 1) g_hi /= 2; side = 1; }
-      else           { hi = mid; g_hi = g_mid; if (side == -1) g_lo /= 2; side = -1; }
+      if (std::isfinite(lo) && std::isfinite(hi)) {  // Illinois regula falsi
+        if (hi - lo <= 1e-6) {
+          // The optimum jumps at this tilt (e.g. repeated scores), so every mixture of the two
+          // solutions is optimal there: take the one that uses the whole budget.
+          double t_lo = 0, t_hi = 1;
+          for (int half = 0; half < 50; ++half) {
+            const double t = (t_lo + t_hi) / 2;
+            mass = (1 - t) * mass_lo + t * mass_hi;
+            (Q_max - mixture_loglik(density, weight, n, mass, NumericVector(0)) <= budget ? t_lo : t_hi) = t;
+          }
+          mass = (1 - t_lo) * mass_lo + t_lo * mass_hi;
+          break;
+        }
+        ls = hi - h_hi * (hi - lo) / (h_hi - h_lo);
+      } else {                                       // quadratic step, at least doubling each time
+        const double step = std::max(std::min(std::abs(h) / 2, std::log(1e3)), widen);
+        ls += h < 0 ? step : -step;
+        widen *= 2;
+      }
     }
     at = clone(mass);
     return sum(mass * c);

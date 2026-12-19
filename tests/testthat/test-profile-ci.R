@@ -197,6 +197,26 @@ test_that("small confidence levels give intervals around the estimate", {
   expect_equal(fit$Q - loglik(rep(2.820989, 10), x), stats::qchisq(.002, 1) / 2, tolerance = 1e-3)
 })
 
+test_that("repeated scores give the exact endpoints", {
+  # With n identical scores the likelihood region is one linear constraint on the simplex, so
+  # every endpoint lies at a vertex or on an edge. The optimum can jump at a single tilt here.
+  exact_range <- function(z, n, level, target) {
+    f <- c((stats::dnorm(z, quarter) + stats::dnorm(-z, quarter)) /
+             (stats::pnorm(6 - quarter) - stats::pnorm(stats::qnorm(.975) - quarter) +
+                stats::pnorm(-stats::qnorm(.975) - quarter) - stats::pnorm(-6 - quarter)), 0)
+    need <- max(f) * exp(-stats::qchisq(level, 1) / (2 * n))
+    edges <- expand.grid(i = which(f >= need), j = which(f < need))
+    t <- (need - f[edges$j]) / (f[edges$i] - f[edges$j])
+    range(target[f >= need], t * target[edges$i] + (1 - t) * target[edges$j])
+  }
+  for (z in c(2, 2.820989, 5.9)) for (level in c(.002, .05, .95)) {
+    fit <- zcurve:::.zcurve_EM_profile_RCpp(rep(z, 50), quarter, stats::qnorm(.975), 6, rate_coef(),
+                                            stats::qchisq(level, 1), 1e-6, 1000L)
+    for (j in 1:2)
+      expect_equal(c(fit$lower[j], fit$upper[j]), exact_range(z, 50, level, rate_coef()[, j]), tolerance = 1e-4)
+  }
+})
+
 test_that("endpoints are verified when coefficients span many orders of magnitude", {
   # Codex review: a = 9 makes 1/power range over ~1e19, so the normalized tilt is weak.
   alpha <- 2 * stats::pnorm(-9)
