@@ -1,6 +1,10 @@
 .onAttach <- function(libname, pkgname){
-  
-  # packageStartupMessage(
-  #   "Please, note the following changes in version 1.0.9 (see NEWS for more details):\n- The ERR estimate now takes the directionality of the expected replications into account, which might lead to slight changes in the estimates."
-  # )
+
+  packageStartupMessage(
+    "Since version 2.5.0, zcurve includes several fixes and updates to the algorithm, so results can ",
+    "differ from earlier versions.\n",
+    "- See the changes: news(package = \"zcurve\")\n",
+    "- To fully reproduce an earlier analysis, install the version it used, e.g.: ",
+    "remotes::install_version(\"zcurve\", version = \"2.4.7\")"
+  )
 }
