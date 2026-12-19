@@ -66,7 +66,11 @@ Profile intervals contain every rate whose constrained fit lowers the
 log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
 a finer grid of component means than the point estimate, so in rare cases the
 estimate would fall outside its interval. The nearer bound is then moved to the
-estimate, which can only widen the interval.
+estimate, which can only widen the interval, and a warning is given.
+
+The 95\% profile intervals are computed when the model is fitted. Other levels are
+computed on request. Fits created by versions before 2.7.0 do not contain what
+profile intervals need: refit them, or use \code{ci = "bootstrap"}.
 
 For clustered fits the likelihood still treats results as independent, so the
 cutoff is adjusted for each rate. It is multiplied by an article-level sandwich

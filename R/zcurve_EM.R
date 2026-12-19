@@ -393,6 +393,13 @@ NULL
   return(control)
 }
 
+# The 95% intervals are stored with the fit, other levels are computed on request.
+.get_profile_CI <- function(object, conf.level){
+  if(!is.null(object$version) && isTRUE(all.equal(conf.level, .95)))
+    return(object$profile_CI)
+  .zcurve_EM_profile(object, conf.level)
+}
+
 # Profile likelihood intervals for EDR and ERR from exact scores, on means 0, 0.25, ..., b
 # with unit SDs and the class above b as its own component (power 1). Cluster bootstrap
 # fits (zcurve_clustered, method "b") get the article-level adjustment below. Returns NULL
@@ -402,9 +409,16 @@ NULL
   if(length(conf.level) != 1 || !is.finite(conf.level) || conf.level <= 0 || conf.level >= 1)
     stop("'conf.level' must be a single number between 0 and 1.", call. = FALSE)
 
-  control   <- object$control
   clustered <- identical(object$method, "EM (bootstrapped)")
-  if(!(identical(object$method, "EM") || clustered) || control$type != 1 || nrow(object$data_censoring) > 0)
+  if(!identical(object$method, "EM") && !clustered)
+    return(NULL)
+  # Older versions stored the data, the fitting range or the target differently.
+  if(is.null(object$version))
+    stop("This z-curve was fitted with an older version of the package. Refit it to obtain profile ",
+         "likelihood intervals, or use summary(..., ci = \"bootstrap\") for the stored bootstrap intervals.", call. = FALSE)
+
+  control <- object$control
+  if(control$type != 1 || nrow(object$data_censoring) > 0)
     return(NULL)
   if(!is.null(control$sigma) && any(control$sigma != 1))
     return(NULL)

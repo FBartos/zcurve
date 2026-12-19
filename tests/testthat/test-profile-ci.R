@@ -133,7 +133,7 @@ test_that("intervals are stretched to include the estimate", {
   raw <- zcurve:::.zcurve_EM_profile(fit)
   est <- coef(fit)[c("ERR", "EDR")]
   expect_true(any(est < raw[, 1] | est > raw[, 2]))
-  tab <- summary(fit, all = TRUE)$coefficients
+  expect_warning(tab <- summary(fit, all = TRUE)$coefficients, "outside its profile likelihood interval")
   expect_equal(unname(tab[c("ERR", "EDR"), "l.CI"]), unname(pmin(raw[, 1], est)))
   expect_equal(unname(tab[c("ERR", "EDR"), "u.CI"]), unname(pmax(raw[, 2], est)))
   expect_true(all(tab[, "l.CI"] <= tab[, "Estimate"] & tab[, "Estimate"] <= tab[, "u.CI"]))
@@ -146,6 +146,61 @@ test_that("estimate helpers return profile intervals without a bootstrap", {
   expect_equal(unlist(EDR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["EDR", "l.CI"], u.CI = tab["EDR", "u.CI"]))
   expect_equal(unlist(ERR(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["ERR", "l.CI"], u.CI = tab["ERR", "u.CI"]))
   expect_equal(unlist(Soric(fit)[c("l.CI", "u.CI")]), c(l.CI = tab["Soric FDR", "l.CI"], u.CI = tab["Soric FDR", "u.CI"]))
+})
+
+test_that("estimate helpers pass the interval type and level to summary", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = 20))
+  rows <- list(ERR = ERR, EDR = EDR, "Soric FDR" = Soric, "File Drawer R" = file_drawer_ration,
+               "Expected N" = expected_n, "Missing N" = missing_n)
+  for (arg in list(list(), list(ci = "bootstrap"), list(conf.level = .8))) {
+    tab <- do.call(summary, c(list(fit, all = TRUE), arg))$coefficients
+    for (row in names(rows))
+      expect_equal(unlist(do.call(rows[[row]], c(list(fit), arg))[c("Estimate", "l.CI", "u.CI")]), tab[row, ])
+  }
+})
+
+test_that("ignored or unavailable interval options give a warning", {
+  set.seed(7)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  fit <- suppressWarnings(zcurve(z, bootstrap = 20))
+  expect_silent(summary(fit))
+  expect_warning(summary(fit, ERR.adj = 0), "apply only to bootstrap intervals")
+  expect_silent(summary(fit, ci = "bootstrap", ERR.adj = 0, EDR.adj = 0))
+  kd <- suppressWarnings(zcurve(z, method = "density", bootstrap = 20))
+  expect_silent(summary(kd))
+  expect_warning(summary(kd, ci = "profile"), "Returning bootstrap intervals")
+  kd$boot <- NULL
+  expect_warning(summary(kd, ci = "profile"), "estimates without intervals")
+})
+
+test_that("95% intervals are stored with the fit", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = FALSE))
+  expect_equal(fit$profile_CI, zcurve:::.zcurve_EM_profile(fit))
+  fit$data <- NULL  # summary reads the stored intervals
+  expect_equal(unname(summary(fit)$coefficients[, c("l.CI", "u.CI")]), unname(fit$profile_CI))
+})
+
+test_that("fits from older versions ask for a refit", {
+  set.seed(7)
+  fit <- suppressWarnings(zcurve(simulate_z(150, c(1, 3), c(.5, .5)), bootstrap = 20))
+  old <- fit
+  old$version <- old$profile_CI <- old$tail_at_b <- NULL
+  old$data_censoring <- NULL  # absent before censoring was supported
+  expect_error(summary(old), "Refit it")
+  expect_error(EDR(old), "Refit it")
+  expect_equal(summary(old, ci = "bootstrap")$coefficients, summary(fit, ci = "bootstrap")$coefficients)
+  expect_equal(EDR(old, ci = "bootstrap"), EDR(fit, ci = "bootstrap"))
+})
+
+test_that("printed interval labels match the level and the rows", {
+  set.seed(7)
+  z <- simulate_z(150, c(1, 3), c(.5, .5))
+  fit <- suppressWarnings(zcurve(z, bootstrap = FALSE))
+  expect_output(print(summary(fit, conf.level = .995)), "ERR and EDR 99.5% CIs: profile likelihood.", fixed = TRUE)
+  kd1 <- suppressWarnings(zcurve(z, method = "density", bootstrap = 20, control = list(model = "KD1")))
+  expect_output(print(summary(kd1)), "\nERR 95% CIs: bootstrap.", fixed = TRUE)
 })
 
 test_that("annotated plots show profile intervals without a bootstrap", {
@@ -195,6 +250,26 @@ test_that("small confidence levels give intervals around the estimate", {
   x <- fit$upper_weights[, 2]
   expect_gt(fit$upper[2], fit$estimate[2] + .01)
   expect_equal(fit$Q - loglik(rep(2.820989, 10), x), stats::qchisq(.002, 1) / 2, tolerance = 1e-3)
+})
+
+test_that("repeated scores give the exact endpoints", {
+  # With n identical scores the likelihood region is one linear constraint on the simplex, so
+  # every endpoint lies at a vertex or on an edge. The optimum can jump at a single tilt here.
+  exact_range <- function(z, n, level, target) {
+    f <- c((stats::dnorm(z, quarter) + stats::dnorm(-z, quarter)) /
+             (stats::pnorm(6 - quarter) - stats::pnorm(stats::qnorm(.975) - quarter) +
+                stats::pnorm(-stats::qnorm(.975) - quarter) - stats::pnorm(-6 - quarter)), 0)
+    need <- max(f) * exp(-stats::qchisq(level, 1) / (2 * n))
+    edges <- expand.grid(i = which(f >= need), j = which(f < need))
+    t <- (need - f[edges$j]) / (f[edges$i] - f[edges$j])
+    range(target[f >= need], t * target[edges$i] + (1 - t) * target[edges$j])
+  }
+  for (z in c(2, 2.820989, 5.9)) for (level in c(.002, .05, .95)) {
+    fit <- zcurve:::.zcurve_EM_profile_RCpp(rep(z, 50), quarter, stats::qnorm(.975), 6, rate_coef(),
+                                            stats::qchisq(level, 1), 1e-6, 1000L)
+    for (j in 1:2)
+      expect_equal(c(fit$lower[j], fit$upper[j]), exact_range(z, 50, level, rate_coef()[, j]), tolerance = 1e-4)
+  }
 })
 
 test_that("endpoints are verified when coefficients span many orders of magnitude", {
@@ -326,4 +401,19 @@ test_that("results without an article ID count as separate articles", {
   id <- c(rep(1:20, each = 2), rep(NA, 20))
   expect_warning(ci <- clustered_profile(z, id), "20 significant results have no article ID")
   expect_equal(unclass(ci), unclass(clustered_profile(z, c(rep(1:20, each = 2), 21:40))))
+})
+
+test_that("clustered fits from older versions ask for a refit", {
+  # before 2.5.0, method "b" weighted articles equally
+  set.seed(16)
+  z   <- simulate_z(60, c(0, 2, 4), c(.5, .35, .15))
+  dat <- zcurve_data(sprintf("z = %.8f", z), id = rep(1:20, each = 3))
+  old <- suppressWarnings(zcurve_clustered(dat, method = "b", bootstrap = 20))
+  expect_equal(old$profile_CI, zcurve:::.zcurve_EM_profile(old))
+  old$version <- old$profile_CI <- NULL
+  expect_error(summary(old), "Refit it")
+  expect_equal(summary(old, ci = "bootstrap")$model$ci_type, "bootstrap")
+  old_w <- suppressWarnings(zcurve_clustered(dat, method = "w", bootstrap = 20))
+  old_w$version <- NULL
+  expect_equal(summary(old_w)$model$ci_type, "bootstrap")  # never had profile intervals
 })

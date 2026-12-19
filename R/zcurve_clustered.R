@@ -145,6 +145,10 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   object <- .drop_undefined_weights(object)
   
+  # fits without a version predate the stored profile intervals
+  object$version    <- unname(getNamespaceVersion("zcurve"))
+  object$profile_CI <- .zcurve_EM_profile(object)
+  
   class(object) <- c("zcurve", "zcurve.clustered")
   return(object)
 }
