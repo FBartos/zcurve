@@ -1,3 +1,7 @@
+## version 2.7.0
+
+- Loading the package shows a message that versions since 2.5.0 fix several issues and update the algorithm, so results can differ from earlier versions. It points to the NEWS and to installing an earlier version to fully reproduce an analysis.
+
 ## version 2.6.3
 
 - `zcurve_clustered(method = "b")` fits of exact z-scores get cluster-robust profile likelihood intervals, which account for dependent results within articles. In simulations they covered better than the adjusted cluster bootstrap with few articles, at the cost of wider intervals. They are never narrower than the intervals of an unclustered fit. A warning is given when one article contributes 10% or more of the significant results, or when 15 or fewer articles give a low EDR. Censored and weighted (`method = "w"`) fits keep bootstrap intervals.
