@@ -13,19 +13,19 @@
 \alias{included_n}
 \title{z-curve estimates}
 \usage{
-ERR(object, round.coef = 3)
+ERR(object, round.coef = 3, ...)
 
-EDR(object, round.coef = 3)
+EDR(object, round.coef = 3, ...)
 
 ODR(object, round.coef = 3)
 
-Soric(object, round.coef = 3)
+Soric(object, round.coef = 3, ...)
 
-file_drawer_ration(object, round.coef = 3)
+file_drawer_ration(object, round.coef = 3, ...)
 
-expected_n(object, round.coef = 0)
+expected_n(object, round.coef = 0, ...)
 
-missing_n(object, round.coef = 0)
+missing_n(object, round.coef = 0, ...)
 
 significant_n(object)
 
@@ -35,6 +35,9 @@ included_n(object)
 \item{object}{the z-curve object}
 
 \item{round.coef}{rounding for the printed values}
+
+\item{...}{arguments passed to \code{\link[=summary.zcurve]{summary.zcurve()}}, such as \code{ci} and
+\code{conf.level} to select the interval}
 }
 \description{
 The following functions extract estimates

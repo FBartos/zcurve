@@ -345,6 +345,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// zcurve_EM_profile_RCpp
+List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double b, NumericMatrix coef, double cutoff, double tol, int max_iter);
+RcppExport SEXP _zcurve_zcurve_EM_profile_RCpp(SEXP xSEXP, SEXP muSEXP, SEXP aSEXP, SEXP bSEXP, SEXP coefSEXP, SEXP cutoffSEXP, SEXP tolSEXP, SEXP max_iterSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type mu(muSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type coef(coefSEXP);
+    Rcpp::traits::input_parameter< double >::type cutoff(cutoffSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
+    rcpp_result_gen = Rcpp::wrap(zcurve_EM_profile_RCpp(x, mu, a, b, coef, cutoff, tol, max_iter));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_zcurve_zdist_lpdf", (DL_FUNC) &_zcurve_zdist_lpdf, 5},
@@ -364,6 +382,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_zcurve_zcurve_EMc_start_fast_RCpp", (DL_FUNC) &_zcurve_zcurve_EMc_start_fast_RCpp, 15},
     {"_zcurve_zcurve_EMc_boot_fast_RCpp", (DL_FUNC) &_zcurve_zcurve_EMc_boot_fast_RCpp, 14},
     {"_zcurve_zcurve_EMc_boot_fast_w_RCpp", (DL_FUNC) &_zcurve_zcurve_EMc_boot_fast_w_RCpp, 16},
+    {"_zcurve_zcurve_EM_profile_RCpp", (DL_FUNC) &_zcurve_zcurve_EM_profile_RCpp, 8},
     {NULL, NULL, 0}
 };
 

@@ -392,3 +392,66 @@ NULL
   }
   return(control)
 }
+
+# The 95% intervals are stored with the fit, other levels are computed on request.
+.get_profile_CI <- function(object, conf.level){
+  if(!is.null(object$version) && isTRUE(all.equal(conf.level, .95)))
+    return(object$profile_CI)
+  .zcurve_EM_profile(object, conf.level)
+}
+
+# Profile likelihood intervals for EDR and ERR from exact scores, on means 0, 0.25, ..., b
+# (or the means set by the user) with unit SDs and the class above b as its own component
+# (power 1). Returns NULL when the fit is not an unclustered exact-score fixed-means EM fit.
+.zcurve_EM_profile <- function(object, conf.level = 0.95){
+
+  if(length(conf.level) != 1 || !is.finite(conf.level) || conf.level <= 0 || conf.level >= 1)
+    stop("'conf.level' must be a single number between 0 and 1.", call. = FALSE)
+
+  if(!identical(object$method, "EM"))
+    return(NULL)
+  # Older versions stored the data, the fitting range or the target differently.
+  if(is.null(object$version))
+    stop("This z-curve was fitted with an older version of the package. Refit it to obtain profile ",
+         "likelihood intervals, or use summary(..., ci = \"bootstrap\") for the stored bootstrap intervals.", call. = FALSE)
+
+  control <- object$control
+  if(control$type != 1 || nrow(object$data_censoring) > 0)
+    return(NULL)
+  if(!is.null(control$sigma) && any(control$sigma != 1))
+    return(NULL)
+  # The quarter grid needs a finite upper cutoff, and ERR and EDR are linear in the
+  # weights only when the fitting cutoff a is the significance cutoff.
+  if(!is.finite(control$b) || !isTRUE(all.equal(control$a, stats::qnorm(control$sig_level/2, lower.tail = FALSE))))
+    return(NULL)
+  # The truncated density subtracts lower-tail CDFs, which lose the tail above a > 5.
+  if(control$a > 5)
+    return(NULL)
+
+  # The default means are refined to a quarter grid that contains them, so effects between
+  # whole numbers are covered. Means set by the user define the model and are used as they are.
+  # The dense Newton solve needs a small grid (b = 14.75 gives 60 means).
+  mu <- control$mu
+  if(isTRUE(all.equal(mu, 0:6))){
+    if(control$b < 6 || control$b > 14.75)
+      return(NULL)
+    mu <- seq(0, control$b, by = .25)
+  }
+  if(length(mu) > 60)
+    return(NULL)
+
+  # Censored intervals starting at b are known to lie above it.
+  x <- object$data
+  x[object$tail_at_b] <- Inf
+
+  # Both tails directly: 1 - pnorm() cancels to zero for strict cutoffs.
+  power1 <- c(stats::pnorm(control$a - mu, lower.tail = FALSE), 1)  # significant, same sign
+  power2 <- power1 + c(stats::pnorm(-control$a - mu), 0)
+  coef   <- cbind(EDR = 1 / power2, ERR = (power1^2 + (power2 - power1)^2) / power2)
+  fit    <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = control$a, b = control$b,
+                                    coef = coef, cutoff = stats::qchisq(conf.level, 1),
+                                    tol = 1e-6, max_iter = 1000L)
+  # 1/EDR is the linear target, so its bounds swap.
+  rbind(ERR = c(fit$lower[2], fit$upper[2]),
+        EDR = c(1 / fit$upper[1], 1 / fit$lower[1]))
+}

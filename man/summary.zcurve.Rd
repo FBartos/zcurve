@@ -12,6 +12,7 @@
   EDR.adj = 0.05,
   round.coef = 3,
   conf.level = 0.95,
+  ci = "profile",
   ...
 )
 }
@@ -26,11 +27,13 @@ returned. Defaults to  \code{"results"}.}
 ration, expected and missing number of studies, and Soric FDR
 be returned. Defaults to \code{FALSE}}
 
-\item{ERR.adj}{Confidence intervals adjustment for ERR. Defaults
-to \code{.03} as proposed by Bartos & Schimmack (in preparation).}
+\item{ERR.adj}{Confidence intervals adjustment for ERR, used only with
+bootstrap intervals. Defaults to \code{.03} as proposed by Bartos &
+Schimmack (in preparation).}
 
-\item{EDR.adj}{Confidence intervals adjustment for EDR. Defaults
-to \code{.05} as proposed by Bartos & Schimmack (in preparation).}
+\item{EDR.adj}{Confidence intervals adjustment for EDR, used only with
+bootstrap intervals. Defaults to \code{.05} as proposed by Bartos &
+Schimmack (in preparation).}
 
 \item{round.coef}{To how many decimals should the coefficient
 be rounded. Defaults to \code{3}.}
@@ -39,6 +42,16 @@ be rounded. Defaults to \code{3}.}
 that the \code{ERR.adj} and \code{EDR.adj} arguments were calibrated
 for a 95\% CI and might not be appropriate for other confidence levels.}
 
+\item{ci}{Method for the ERR and EDR confidence intervals. \code{"profile"}
+(default) inverts the profile likelihood ratio test for each rate, refitting the
+model with the share of scores above \code{b} as its own component. The default
+component means are refined to 0, 0.25, ..., \code{b}. Means set in \code{control}
+are used as they are. It is available for EM fits of exact z-scores with fixed
+component means, unit standard deviations, the default fitting cutoff \code{a} (up to
+5) and a finite \code{b} (from 6 to 14.75 with the default means), and does not need
+bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
+bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.}
+
 \item{...}{Additional arguments}
 }
 \value{
@@ -46,6 +59,17 @@ Summary of a z-curve object
 }
 \description{
 Summarize fitted z-curve object
+}
+\details{
+Profile intervals contain every rate whose constrained fit lowers the
+log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. With the default means they
+are computed on a finer grid than the point estimate, so in rare cases the
+estimate would fall outside its interval. The nearer bound is then moved to the
+estimate, which can only widen the interval, and a warning is given.
+
+The 95\% profile intervals are computed when the model is fitted. Other levels are
+computed on request. Fits created by versions before 2.6.2 do not contain what
+profile intervals need: refit them, or use \code{ci = "bootstrap"}.
 }
 \seealso{
 \code{\link[=zcurve]{zcurve()}}

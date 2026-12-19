@@ -156,6 +156,8 @@ print.estimates.zcurve <- function(x, ...){
 #' 
 #' @param object the z-curve object
 #' @param round.coef rounding for the printed values
+#' @param ... arguments passed to [summary.zcurve()], such as \code{ci} and
+#' \code{conf.level} to select the interval
 #'
 #' @export ERR
 #' @export EDR
@@ -175,16 +177,16 @@ print.estimates.zcurve <- function(x, ...){
 NULL
 
 #' @rdname zcurve.estimates
-ERR   <- function(object, round.coef = 3){
+ERR   <- function(object, round.coef = 3, ...){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
 
-  sum <- summary(object)$coefficients
+  sum <- summary(object, ...)$coefficients
 
   val <- list()
   val[["Estimate"]] <- sum["ERR",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["ERR", "l.CI"]
     val[["u.CI"]] <- sum["ERR", "u.CI"]
   }
@@ -195,16 +197,16 @@ ERR   <- function(object, round.coef = 3){
   return(val)
 }
 #' @rdname zcurve.estimates
-EDR   <- function(object, round.coef = 3){
+EDR   <- function(object, round.coef = 3, ...){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object)$coefficients
+  sum <- summary(object, ...)$coefficients
   
   val <- list()
   val[["Estimate"]] <- sum["EDR",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["EDR", "l.CI"]
     val[["u.CI"]] <- sum["EDR", "u.CI"]
   }
@@ -219,7 +221,7 @@ ODR   <- function(object, round.coef = 3){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object)$model
+  sum <- summary(object, ci = "bootstrap")$model
   prt <- stats::prop.test(sum$N_sig, sum$N_all)
   
   val <- list()
@@ -233,16 +235,16 @@ ODR   <- function(object, round.coef = 3){
   return(val)
 }
 #' @rdname zcurve.estimates
-Soric <- function(object, round.coef = 3){
+Soric <- function(object, round.coef = 3, ...){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, all = TRUE)$coefficients
+  sum <- summary(object, all = TRUE, ...)$coefficients
   
   val <- list()
   val[["Estimate"]] <- sum["Soric FDR",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["Soric FDR", "l.CI"]
     val[["u.CI"]] <- sum["Soric FDR", "u.CI"]
   }
@@ -253,16 +255,16 @@ Soric <- function(object, round.coef = 3){
   return(val)
 }
 #' @rdname zcurve.estimates
-file_drawer_ration <- function(object, round.coef = 3){
+file_drawer_ration <- function(object, round.coef = 3, ...){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, all = TRUE)$coefficients
+  sum <- summary(object, all = TRUE, ...)$coefficients
   
   val <- list()
   val[["Estimate"]] <- sum["File Drawer R",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["File Drawer R", "l.CI"]
     val[["u.CI"]] <- sum["File Drawer R", "u.CI"]
   }
@@ -273,16 +275,16 @@ file_drawer_ration <- function(object, round.coef = 3){
   return(val)
 }
 #' @rdname zcurve.estimates
-expected_n         <- function(object, round.coef = 0){
+expected_n         <- function(object, round.coef = 0, ...){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, all = TRUE)$coefficients
+  sum <- summary(object, all = TRUE, ...)$coefficients
   
   val <- list()
   val[["Estimate"]] <- sum["Expected N",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["Expected N", "l.CI"]
     val[["u.CI"]] <- sum["Expected N", "u.CI"]
   }
@@ -293,16 +295,16 @@ expected_n         <- function(object, round.coef = 0){
   return(val)
 }
 #' @rdname zcurve.estimates
-missing_n          <- function(object, round.coef = 0){
+missing_n          <- function(object, round.coef = 0, ...){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, all = TRUE)$coefficients
+  sum <- summary(object, all = TRUE, ...)$coefficients
   
   val <- list()
   val[["Estimate"]] <- sum["Missing N",1]
   
-  if(!is.null(object[["boot"]])){
+  if("l.CI" %in% colnames(sum)){
     val[["l.CI"]] <- sum["Missing N", "l.CI"]
     val[["u.CI"]] <- sum["Missing N", "u.CI"]
   }
@@ -317,7 +319,7 @@ significant_n      <- function(object){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object)$model
+  sum <- summary(object, ci = "bootstrap")$model
   
   val <- list()
   val[["N"]] <- sum$N_sig
@@ -332,7 +334,7 @@ included_n         <- function(object){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object)$model
+  sum <- summary(object, ci = "bootstrap")$model
   
   val <- list()
   val[["N"]] <- sum$N_used

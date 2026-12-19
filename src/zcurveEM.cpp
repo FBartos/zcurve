@@ -1070,6 +1070,210 @@ List zcurve_EMc_boot_fast_w_RCpp(NumericVector x, NumericVector x_w, NumericVect
   return ret;
 }
 
+// Profile likelihood intervals for EDR and ERR (exact scores, fixed means).
+// With x the selected shares of the K in-range components and of the class above b,
+// the exact-score log-likelihood is a mixture on one simplex (the tail column is 1 for
+// scores above b and 0 otherwise), and EDR and ERR are linear in x: 1/EDR = sum(x*d1)
+// and ERR = sum(x*d2). The likelihood region {Q >= Q_max - cutoff/2} is convex, so an
+// endpoint of a linear target c'x maximizes Q - s*c'x for the s at which Q reaches
+// that bound.
+
+// Maximize F = Q - sum(tilt*mass) on the simplex. The free masses are the positive ones
+// and any zero mass whose tilted score exceeds the current multiplier. Concavity makes
+// the largest tilted score minus the multiplier a bound on the remaining gain in F.
+double maximize_tilted(NumericVector& mass, const NumericVector& tilt, const NumericMatrix& density,
+                       const NumericVector& weight, int n, double tol, int max_iter, double crawl_gap) {
+  const int M = mass.size();
+  NumericVector score(M), no_score(0);
+  auto F = [&](const NumericVector& m, NumericVector sc) {
+    double v = mixture_loglik(density, weight, n, m, sc);
+    for (int k = 0; k < M; ++k) v -= tilt[k] * m[k];
+    return v;
+  };
+  double Fv = F(mass, score);
+  for (int iter = 0; iter < max_iter; ++iter) {
+    Rcpp::checkUserInterrupt();
+    const double F_start = Fv;
+    std::vector<double> g(M);
+    double nu = 0, top = R_NegInf;
+    for (int k = 0; k < M; ++k) { g[k] = score[k] - tilt[k]; nu += mass[k] * g[k]; top = std::max(top, g[k]); }
+    if (top - nu <= tol) break;
+    const bool near = top - nu <= crawl_gap;  // remaining gain in F is at most the gap
+    bool moved = false;
+    // Newton step on the free face: [H 1; 1' 0] [d; -nu] = [-g; 0].
+    std::vector<int> free;
+    for (int k = 0; k < M; ++k) if (mass[k] > 0 || g[k] > nu) free.push_back(k);
+    // H is built once: dropping a mass below only removes its row and column.
+    const int f0 = free.size();
+    std::vector<double> H(f0 * f0, 0.0), r(f0);
+    std::vector<int> row(f0);  // row of H for each free mass
+    for (int a = 0; a < f0; ++a) row[a] = a;
+    for (int i = 0; i < n && f0 >= 2; ++i) {
+      if (weight[i] == 0) continue;
+      double prob = 0;
+      for (int k = 0; k < M; ++k) prob += density(k,i) * mass[k];
+      for (int a = 0; a < f0; ++a) r[a] = density(free[a],i) / prob;
+      for (int a = 0; a < f0; ++a)
+        for (int b = 0; b <= a; ++b) H[a*f0+b] -= weight[i] * r[a] * r[b];
+    }
+    while (free.size() >= 2) {
+      const int f = free.size();
+      std::vector<double> A((f+1)*(f+1), 0.0), d(f+1, 0.0);
+      for (int a = 0; a < f; ++a) {
+        for (int b = 0; b <= a; ++b) A[a*(f+1)+b] = A[b*(f+1)+a] = H[row[a]*f0+row[b]];
+        A[a*(f+1)+a] -= 1e-10 * std::abs(A[a*(f+1)+a]) + 1e-12;
+        A[a*(f+1)+f] = -1;
+        A[f*(f+1)+a] = 1;
+        d[a] = -g[free[a]];
+      }
+      if (!solve_small(A, d, f + 1)) break;
+      bool finite = true, dropped = false;
+      for (int a = 0; a < f; ++a) finite = finite && std::isfinite(d[a]);
+      if (!finite) break;
+      for (int a = f - 1; a >= 0; --a)
+        if (mass[free[a]] == 0 && d[a] <= 0) {
+          free.erase(free.begin() + a);
+          row.erase(row.begin() + a);
+          dropped = true;
+        }
+      if (dropped) continue;
+      double alpha = 1;
+      int blocking = -1;
+      for (int a = 0; a < f; ++a)
+        if (d[a] < 0 && -mass[free[a]] / d[a] < alpha) { alpha = -mass[free[a]] / d[a]; blocking = a; }
+      NumericVector trial(M);
+      for (int halvings = 0; halvings < 40 && !moved; ++halvings, alpha /= 2, blocking = -1) {
+        trial = clone(mass);
+        for (int a = 0; a < f; ++a) trial[free[a]] = std::max(0.0, mass[free[a]] + alpha * d[a]);
+        if (blocking >= 0) trial[free[blocking]] = 0;
+        trial = trial / sum(trial);
+        const double Ft = F(trial, no_score);
+        if (Ft > Fv) { mass = trial; Fv = Ft; moved = true; }
+      }
+      break;
+    }
+    if (!moved) {
+      // Step toward the vertex with the largest tilted score (revives a zero weight).
+      int best = 0;
+      for (int k = 1; k < M; ++k) if (g[k] > g[best]) best = k;
+      NumericVector trial(M);
+      for (double t = 1; t > 1e-14 && !moved; t /= 2) {
+        for (int k = 0; k < M; ++k) trial[k] = (1 - t) * mass[k] + (k == best ? t : 0);
+        const double Ft = F(trial, no_score);
+        if (Ft > Fv) { mass = clone(trial); Fv = Ft; moved = true; }
+      }
+    }
+    if (!moved) break;  // no update raises F in double precision
+    Fv = F(mass, score);
+    // A crawl along a flat ridge: gains far below the tolerance cannot move an endpoint.
+    if (near && Fv - F_start < 1e-3 * tol) break;
+  }
+  return mixture_loglik(density, weight, n, mass, no_score);
+}
+
+// [[Rcpp::export(.zcurve_EM_profile_RCpp)]]
+List zcurve_EM_profile_RCpp(NumericVector x, NumericVector mu, double a, double b,
+                            NumericMatrix coef, double cutoff, double tol, int max_iter) {
+  const int K = mu.size(), M = K + 1;
+  if (coef.nrow() != M) stop("coef needs one row per component and one for the class above b.");
+  NumericVector in_range = select_x(x, a, b);
+  double high = 0;
+  for (int i = 0; i < x.size(); ++i) if (x[i] > b) high += 1;
+  const int n_low = in_range.size();
+  NumericMatrix density(M, n_low + 1);
+  NumericVector weight(n_low + 1);
+  NumericMatrix ll = compute_u_log_lik(in_range, mu, NumericVector(K, 1.0), a, b);
+  double log_scale = 0;
+  for (int i = 0; i < n_low; ++i) {
+    double top = R_NegInf;
+    for (int k = 0; k < K; ++k) top = std::max(top, ll(i,k));
+    if (!std::isfinite(top)) top = 0;
+    for (int k = 0; k < K; ++k) density(k,i) = std::exp(ll(i,k) - top);  // per-row scale: Q differences unchanged
+    log_scale += top;
+    weight[i] = 1;
+  }
+  int n = n_low;
+  if (high > 0) { density(K,n) = 1; weight[n++] = high; }
+  if (n == 0) stop("No significant z-scores.");
+
+  // Resolve the likelihood well inside the permitted drop, also for small levels.
+  tol = std::min(tol, cutoff / 2 * 1e-4);
+  NumericVector mle(M, 1.0 / M), zero(M);
+  // Stop a crawl once the remaining gain is a negligible part of the likelihood budget.
+  const double crawl_gap = cutoff / 2 * 1e-3;
+  const double Q_max = maximize_tilted(mle, zero, density, weight, n, tol, max_iter, crawl_gap);
+  const double n_total = n_low + high;
+  NumericVector est(coef.ncol()), lower(coef.ncol()), upper(coef.ncol());
+  NumericMatrix lower_w(M, coef.ncol()), upper_w(M, coef.ncol());
+  NumericVector at;  // weights at the last endpoint
+
+  // Smallest c'x on the region, for a linear target c.
+  auto endpoint = [&](NumericVector c) -> double {  // sum() of sugar is lazy: force a double
+    const double scale = max(abs(c)), extreme = min(c), budget = cutoff / 2;
+    NumericVector tilt(M), mass = clone(mle), mass_lo, mass_hi;
+    // Solve for the log tilt ls at which the likelihood drop uses the whole budget. The drop is
+    // nearly quadratic in the tilt, so h = log(drop / budget) is nearly linear in ls with slope 2.
+    double ls = .5 * std::log(n_total * cutoff), lo = R_NegInf, hi = R_PosInf, h_lo = 0, h_hi = 0;
+    double widen = std::log(2.0);
+    int side = 0;
+    for (int it = 0; it < 200; ++it) {
+      const double s = std::exp(ls);
+      for (int k = 0; k < M; ++k) tilt[k] = s * c[k] / scale;
+      const double drop = Q_max - maximize_tilted(mass, tilt, density, weight, n, tol, max_iter, crawl_gap);
+      if (std::abs(drop - budget) < 10 * tol) break;
+      const double h = std::log(std::max(drop, 1e-3 * tol) / budget);
+      if (h < 0) {
+        // Over the whole simplex the target is smallest at the vertex with the smallest
+        // coefficient, so if the weights reach that value inside the region it is the endpoint.
+        // Otherwise the optimum approaches that vertex as the tilt grows, and the bound binds.
+        if (!std::isfinite(hi) && (ls > std::log(1e280) ||
+            sum(mass * c) <= extreme + 1e-12 * std::max(1.0, std::abs(extreme)))) break;
+        lo = ls; h_lo = h; mass_lo = clone(mass);
+        if (side == 1) h_hi /= 2;
+        side = 1;
+      } else {
+        // A tiny budget can make even the smallest tilt overshoot.
+        if (!std::isfinite(lo) && ls < std::log(1e-120)) { mass = clone(mle); break; }
+        hi = ls; h_hi = h; mass_hi = clone(mass);
+        if (side == -1) h_lo /= 2;
+        side = -1;
+      }
+      if (std::isfinite(lo) && std::isfinite(hi)) {  // Illinois regula falsi
+        if (hi - lo <= 1e-6) {
+          // The optimum jumps at this tilt (e.g. repeated scores), so every mixture of the two
+          // solutions is optimal there: take the one that uses the whole budget.
+          double t_lo = 0, t_hi = 1;
+          for (int half = 0; half < 50; ++half) {
+            const double t = (t_lo + t_hi) / 2;
+            mass = (1 - t) * mass_lo + t * mass_hi;
+            (Q_max - mixture_loglik(density, weight, n, mass, NumericVector(0)) <= budget ? t_lo : t_hi) = t;
+          }
+          mass = (1 - t_lo) * mass_lo + t_lo * mass_hi;
+          break;
+        }
+        ls = hi - h_hi * (hi - lo) / (h_hi - h_lo);
+      } else {                                       // quadratic step, at least doubling each time
+        const double step = std::max(std::min(std::abs(h) / 2, std::log(1e3)), widen);
+        ls += h < 0 ? step : -step;
+        widen *= 2;
+      }
+    }
+    at = clone(mass);
+    return sum(mass * c);
+  };
+  for (int j = 0; j < coef.ncol(); ++j) {
+    NumericVector c = coef(_, j);
+    est[j] = sum(mle * c);
+    lower[j] = endpoint(c);
+    lower_w(_, j) = at;
+    upper[j] = -endpoint(-c);
+    upper_w(_, j) = at;
+  }
+  return List::create(_["estimate"] = est, _["lower"] = lower, _["upper"] = upper,
+                      _["weights"] = mle, _["lower_weights"] = lower_w,
+                      _["upper_weights"] = upper_w, _["Q"] = Q_max + log_scale);
+}
+
 /*
   double get_loglik(NumericVector x, NumericVector mu, NumericVector sigma, NumericVector theta, double a, double b) {
 
