@@ -9,7 +9,9 @@
 #' and \code{"b"} for a cluster bootstrap where clusters are resampled with 
 #' replacement (keeping all of their test statistics) to estimate the CI.
 #' The CI for \code{"w"} is also obtained with a cluster bootstrap that
-#' resamples clusters with replacement.
+#' resamples clusters with replacement. For \code{"b"}, [summary.zcurve()]
+#' reports cluster-robust profile likelihood intervals where they are available
+#' (exact z-scores, no censoring) and the cluster bootstrap intervals otherwise.
 #' Censored reports use the same tail allocation as in [zcurve()]. For method
 #' \code{"w"}, article size counts all precise reports and all censoring
 #' intervals whose lower z bound reaches the start of the fitting range.
@@ -60,6 +62,8 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   if(!inherits(data, "zcurve_data")){
     stop("The 'data' input must be created by the `zcurve_data()` function. See `?zcurve_data()` for more information.")
   }
+  
+  data <- .fill_missing_id(data)
   
   # create results object
   object            <- NULL
@@ -143,8 +147,25 @@ zcurve_clustered <- function(data, method = "b", bootstrap = 1000, parallel = FA
   
   object <- .drop_undefined_weights(object)
   
+  # fits without a version predate the stored profile intervals
+  object$version    <- unname(getNamespaceVersion("zcurve"))
+  object$profile_CI <- .zcurve_EM_profile(object)
+  
   class(object) <- c("zcurve", "zcurve.clustered")
   return(object)
+}
+
+# A result without an article ID is its own article. Exact and censored results share the IDs.
+.fill_missing_id <- function(data){
+  n_precise <- length(data$precise$id)
+  id        <- c(data$precise$id, data$censored$id)
+  missing   <- is.na(id)
+  if(!any(missing)) return(data)
+  warning(sum(missing), " results have no article ID and are treated as separate articles.", call. = FALSE)
+  id[missing] <- max(id, 0, na.rm = TRUE) + seq_len(sum(missing))
+  data$precise$id  <- id[seq_len(n_precise)]
+  data$censored$id <- id[n_precise + seq_along(data$censored$id)]
+  data
 }
 
 .zcurve_EM_b          <- function(z, z_id, lb, ub, b_id, control, bootstrap, parallel){

@@ -405,8 +405,10 @@ print.zcurve         <- function(x, ...){
 #' are used as they are. It is available for EM fits of exact z-scores with fixed
 #' component means, unit standard deviations, the default fitting cutoff \code{a} (up to
 #' 5) and a finite \code{b} (from 6 to 14.75 with the default means), and does not need
-#' bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
-#' bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.
+#' bootstrap samples. Cluster bootstrap fits from \code{zcurve_clustered(method = "b")}
+#' get cluster-robust profile intervals (see Details). Other fits, and
+#' \code{ci = "bootstrap"}, use percentile bootstrap intervals widened by
+#' \code{ERR.adj} and \code{EDR.adj}.
 #' @param ... Additional arguments
 #'
 #' @details Profile intervals contain every rate whose constrained fit lowers the
@@ -416,8 +418,28 @@ print.zcurve         <- function(x, ...){
 #' estimate, which can only widen the interval, and a warning is given.
 #'
 #' The 95% profile intervals are computed when the model is fitted. Other levels are
-#' computed on request. Fits created by versions before 2.6.2 do not contain what
-#' profile intervals need: refit them, or use \code{ci = "bootstrap"}.
+#' computed on request. Fits created by versions before 2.6.2 (2.6.3 for clustered fits) do
+#' not contain what profile intervals need: refit them, or use \code{ci = "bootstrap"}.
+#'
+#' For clustered fits the likelihood still treats results as independent, so the
+#' cutoff is adjusted for each rate. It is multiplied by an article-level sandwich
+#' design effect along that rate, computed on the components with positive fitted
+#' weight. For the ERR, \code{qchisq(conf.level, 1)} is also replaced by
+#' \code{qf(conf.level, 1, df)}, which widens the interval when few articles carry the
+#' information. The degrees of freedom \code{df} are those of Bell and McCaffrey for that
+#' sandwich, under a working model in which results within an article are perfectly
+#' correlated. The EDR keeps the chi-square cutoff, which was already conservative for it
+#' in simulations. Neither cutoff goes below \code{qchisq(conf.level, 1)}, so the intervals
+#' are never narrower than those of an unclustered fit. Without this limit they would shrink
+#' towards a single value when results within articles offset each other.
+#' The intervals target the rates of the significant results (each result counts once),
+#' as the point estimate does. They assume that each result was selected for its own
+#' significance. If articles are selected as a whole (e.g., only when a focal test is
+#' significant), the ERR interval can undercover, increasingly so in large datasets.
+#' The intervals can also undercover when one article dominates, so a
+#' warning is given when one article contributes 10% or more of the significant results.
+#' A warning is also given when 15 or fewer articles contribute and the upper limit of the
+#' EDR interval is below .30, where the EDR interval covered less often in simulations.
 #'
 #' @return Summary of a z-curve object
 #' 
@@ -486,7 +508,7 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
     if(!is.null(profile_CI) && (!missing(ERR.adj) || !missing(EDR.adj)))
       warning("'ERR.adj' and 'EDR.adj' apply only to bootstrap intervals (ci = \"bootstrap\") and were ignored.", call. = FALSE)
     if(!is.null(profile_CI)){
-      ci_type <- "profile likelihood"
+      ci_type <- if(is.null(attr(profile_CI, "cluster"))) "profile likelihood" else "cluster-robust profile likelihood"
       # The interval and the estimate use different grids: stretch it to include the estimate.
       estimate <- stats::coef(object)[1:2]
       outside  <- estimate < profile_CI[, 1] - 1e-6 | estimate > profile_CI[, 2] + 1e-6

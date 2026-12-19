@@ -402,13 +402,15 @@ NULL
 
 # Profile likelihood intervals for EDR and ERR from exact scores, on means 0, 0.25, ..., b
 # (or the means set by the user) with unit SDs and the class above b as its own component
-# (power 1). Returns NULL when the fit is not an unclustered exact-score fixed-means EM fit.
+# (power 1). Cluster bootstrap fits (zcurve_clustered, method "b") get the article-level
+# adjustment below. Returns NULL for other fits (censored or weighted ones among them).
 .zcurve_EM_profile <- function(object, conf.level = 0.95){
 
   if(length(conf.level) != 1 || !is.finite(conf.level) || conf.level <= 0 || conf.level >= 1)
     stop("'conf.level' must be a single number between 0 and 1.", call. = FALSE)
 
-  if(!identical(object$method, "EM"))
+  clustered <- identical(object$method, "EM (bootstrapped)")
+  if(!identical(object$method, "EM") && !clustered)
     return(NULL)
   # Older versions stored the data, the fitting range or the target differently.
   if(is.null(object$version))
@@ -448,10 +450,137 @@ NULL
   power1 <- c(stats::pnorm(control$a - mu, lower.tail = FALSE), 1)  # significant, same sign
   power2 <- power1 + c(stats::pnorm(-control$a - mu), 0)
   coef   <- cbind(EDR = 1 / power2, ERR = (power1^2 + (power2 - power1)^2) / power2)
+  if(clustered)
+    return(.zcurve_EM_profile_clustered(x, object$data_id, mu, control, coef, conf.level))
   fit    <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = control$a, b = control$b,
                                     coef = coef, cutoff = stats::qchisq(conf.level, 1),
                                     tol = 1e-6, max_iter = 1000L)
   # 1/EDR is the linear target, so its bounds swap.
   rbind(ERR = c(fit$lower[2], fit$upper[2]),
         EDR = c(1 / fit$upper[1], 1 / fit$lower[1]))
+}
+
+# Cluster-robust profile intervals. The likelihood treats results as independent, so the
+# profile statistic of a target is approximately S times an F(1, df) variable: S is the
+# article-level sandwich design effect along the target (computed on the components with
+# positive fitted weight), and df the Bell-McCaffrey degrees of freedom of that sandwich
+# under a working model with perfectly correlated results within an article. ERR uses the
+# cutoff qf(conf.level, 1, df) * S. EDR uses qchisq(conf.level, 1) * S: its profile statistic
+# falls below the chi-square reference in most simulated populations, so that cutoff is
+# already conservative and the F correction only widened the interval.
+# Neither cutoff goes below qchisq(conf.level, 1), so the interval is never narrower than the
+# unclustered one. Articles with offsetting results have nearly equal score totals, S close to
+# zero, and the interval would otherwise collapse around the estimate.
+.zcurve_EM_profile_clustered <- function(x, id, mu, control, coef, conf.level){
+
+  a   <- control$a
+  b   <- control$b
+  sig <- x > a
+  x   <- x[sig]
+  id  <- match(id[sig], unique(id[sig]))
+  # Simulations: with one article holding 40% or more of the significant results, worst-case
+  # coverage of these intervals fell to 86-92%; below that it stayed near nominal. The warning
+  # starts at 10%, which is already unusual for a literature.
+  share <- max(tabulate(id)) / length(id)
+  if(share >= .1)
+    warning(sprintf(paste0("One article contributes %.0f%% of the significant results. ",
+                           "Cluster-robust intervals can undercover when a single article dominates."), 100 * share),
+            call. = FALSE)
+  if(max(id) < 2)
+    return(NULL)
+
+  # profile maximum only (no targets)
+  fit <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, 0, drop = FALSE],
+                                 cutoff = stats::qchisq(conf.level, 1), tol = 1e-6, max_iter = 1000L)
+  adj <- .profile_cluster_adjustment(x, id, mu, a, b, fit$weights, coef)
+  # S at roundoff level (e.g. articles with identical results): the unclustered cutoff applies
+  flat <- !is.finite(adj["S", ]) | adj["S", ] <= 1e-8
+  # tr(K)^2 / tr(K^2) >= 1 for any K, so a df below 1 or not finite means roundoff in a degenerate K
+  # and no usable sandwich: keep the bootstrap
+  if(any(!flat & !(is.finite(adj["df", ]) & adj["df", ] >= 1 - 1e-8)))
+    return(NULL)
+  # targets in the order of coef: EDR, ERR
+  unclustered <- stats::qchisq(conf.level, 1)
+  cutoff      <- rep(unclustered, 2)
+  if(!flat[1]) cutoff[1] <- max(unclustered, unclustered * adj["S", 1])
+  if(!flat[2]) cutoff[2] <- max(unclustered, stats::qf(conf.level, 1, max(adj["df", 2], 1)) * adj["S", 2])
+
+  ci <- sapply(1:2, function(j){
+    f <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, j, drop = FALSE],
+                                 cutoff = cutoff[j], tol = 1e-6, max_iter = 1000L)
+    c(f$lower, f$upper)
+  })
+  out <- rbind(ERR = ci[, 2], EDR = 1 / rev(ci[, 1]))
+  # Simulations with 10 or 15 articles: EDR coverage was 85% below this limit and 99% above it,
+  # and most misses had the true EDR above the interval.
+  if(max(id) <= 15 && out["EDR", 2] < .30)
+    warning(paste0("Few articles and a low EDR: the EDR interval may be too narrow, ",
+                   "and the true EDR may be above its upper limit."), call. = FALSE)
+  attr(out, "cluster") <- adj
+  out
+}
+
+# Design effect S and Bell-McCaffrey df for each column of coef (a linear target in the
+# weights w on the means mu plus the class above b), with articles id = 1..G.
+.profile_cluster_adjustment <- function(x, id, mu, a, b, w, coef){
+
+  G   <- max(id)
+  low <- x <= b
+  ll  <- vapply(mu, function(m) .zdist_lpdf(x[low], m, 1, a, b), numeric(sum(low)))
+  f   <- matrix(0, length(x), length(w))
+  f[low, seq_along(mu)] <- exp(ll - apply(ll, 1, max))  # row scale cancels in the scores
+  f[!low, length(w)]    <- 1
+
+  # Scores of the active weights in a basis of directions that keep sum(w) = 1, whitened by
+  # the outer-product information so that crossprod(R) is the identity.
+  # At a vertex (one positive weight) the active face has no free direction: use all
+  # components and do not let the design effect fall below one (see S below).
+  active <- which(w > 1e-6)
+  vertex <- length(active) < 2
+  if(vertex)
+    active <- seq_along(w)
+  d        <- length(active)
+  contrast <- qr.Q(qr(cbind(1, diag(d)[, -d, drop = FALSE])))[, -1, drop = FALSE]
+  score    <- (f[, active, drop = FALSE] %*% contrast) / drop(f %*% w)
+  e        <- eigen(crossprod(score), symmetric = TRUE)
+  keep     <- e$values > max(e$values) * 1e-8
+  V        <- sweep(e$vectors[, keep, drop = FALSE], 2, sqrt(e$values[keep]), "/")
+  R        <- score %*% V
+  R_g      <- rowsum(R, id, reorder = FALSE)
+
+  apply(coef, 2, function(c){
+    u   <- drop(R %*% crossprod(V, crossprod(contrast, c[active])))  # influence of each result
+    U   <- drop(rowsum(u, id, reorder = FALSE))
+    S   <- G / (G - 1) * sum((U - mean(U))^2) / sum(u^2)
+    # influences that do not vary across results (e.g. identical scores) leave S as a ratio of roundoff
+    if(sum((u - mean(u))^2) <= 1e-10 * sum(u^2))
+      S <- 0
+    if(vertex && S > 1e-8)  # leave a roundoff-level S for the caller to reject
+      S <- max(S, 1)
+    c(S = S, df = .bell_mccaffrey_df(U, rowsum(u * R, id, reorder = FALSE), R_g))
+  })
+}
+
+# Satterthwaite df tr(K)^2 / tr(K^2) of K = C M M' C, where M = diag(U) - A t(R_g) and C
+# centres over articles. Up to 500 articles K is formed directly; beyond that, K is a diagonal plus a low-rank matrix, which avoids G x G products.
+.bell_mccaffrey_df <- function(U, A, R_g, dense = length(U) <= 500){
+  G  <- length(U)
+  if(dense){
+    # direct form: numerically stable; the low-rank expansion below can cancel when scores are tightly concentrated
+    BZ <- diag(U, G) - A %*% t(R_g)
+    K  <- tcrossprod(sweep(BZ, 2, colMeans(BZ)))
+    return(sum(diag(K))^2 / sum(K^2))
+  }
+  d  <- U^2
+  # M M' = diag(d) + P0 Q0'
+  P0 <- cbind(-U * R_g, -A, A %*% crossprod(R_g))
+  Q0 <- cbind(A, U * R_g, A)
+  centre <- function(X) sweep(X, 2, colMeans(X))
+  # C diag(d) C = diag(d) - d 1'/G - 1 d'/G + sum(d)/G^2 1 1'
+  one <- rep(1, G)
+  P  <- cbind(d, one, one * sum(d) / G^2, centre(P0))
+  Q  <- cbind(-one / G, -d / G, one, centre(Q0))
+  trK  <- sum(d) + sum(P * Q)
+  trK2 <- sum(d^2) + 2 * sum(d * rowSums(P * Q)) + sum(crossprod(P) * crossprod(Q))
+  trK^2 / trK2
 }
