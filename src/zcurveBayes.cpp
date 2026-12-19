@@ -33,8 +33,10 @@ struct Observation {
   bool use_log;
 
   double kernel(double m) const {
-    if (lo != hi)
-      return log_add(log_interval(lo - m, hi - m), log_interval(-hi - m, -lo - m));
+    if (lo != hi) {
+      const double v = log_add(log_interval(lo - m, hi - m), log_interval(-hi - m, -lo - m));
+      return use_log ? v : std::exp(v);
+    }
     if (use_log)
       return log_add(R::dnorm(lo, m, 1, true), R::dnorm(-lo, m, 1, true));
     double a = lo - m, b = lo + m;
@@ -66,13 +68,19 @@ struct Stick {
 
 constexpr int max_atoms = 64;
 
-struct Particle {
-  std::array<Stick, max_atoms> sticks;
-  int ancestor;
+struct State {
   double pi0;
   double log_target, power, miss, joint;
   int active;
   double no_selection;
+  std::shared_ptr<const std::vector<double>> dens;
+  double y, np, nm, nj;
+  double roundoff;
+};
+
+struct Particle : State {
+  std::array<Stick, max_atoms> sticks;
+  int ancestor;
 };
 
 double uniform() { return R::runif(0, 1); }
@@ -86,21 +94,33 @@ void refresh(Stick& s) {
 struct Model {
   double alpha, cut, fixed_weight, shape, prior_no_selection;
   int n_sig, n_low, count_only;
-  bool strata, mixed, extreme;
+  bool strata, mixed, extreme, plain;
   std::vector<double> nodes, weights;
   std::vector<Observation> obs;
   Atom zero;
+  std::vector<double> base;
 
   // Invert the two-sided normal power by bisection. The one-sided
   // inversion bounds the NCP from above.
   double ncp(double log_miss, double miss) const {
     double lo = 0, hi = cut - R::qnorm(log_miss, 0, 1, true, true);
-    for (int j = 0; j < 42 && hi > 0; ++j) {
+    if (hi <= 0) return hi / 2;
+    if (log_miss > -30) {
+      double m = hi;
+      for (int j = 0; j < 60; ++j) {
+        const double u = Phi(cut - m), v = Phi(-cut - m), f = u - v - miss;
+        if (f > 0) lo = m; else hi = m;
+        const double slope = M_1_SQRT_2PI * (std::exp(-.5*(cut+m)*(cut+m)) - std::exp(-.5*(cut-m)*(cut-m)));
+        double next = slope < 0 ? m - f / slope : lo - 1;
+        if (!(next > lo && next < hi)) next = (lo + hi) / 2;
+        if (std::abs(next - m) < 1e-12 * (1 + m)) return next;
+        m = next;
+      }
+      return m;
+    }
+    for (int j = 0; j < 42; ++j) {
       double mid = (lo + hi) / 2;
-      bool below = log_miss < -30 ?
-        log_interval(-cut - mid, cut - mid) > log_miss :
-        Phi(cut - mid) - Phi(-cut - mid) > miss;
-      if (below) lo = mid;
+      if (log_interval(-cut - mid, cut - mid) > log_miss) lo = mid;
       else hi = mid;
     }
     return (lo + hi) / 2;
@@ -120,7 +140,13 @@ struct Model {
     a.mu = xi == R_NegInf ? 0 : ncp(log_miss, a.miss);
     a.joint = std::pow(Phi(a.mu - cut), 2) + std::pow(Phi(-cut - a.mu), 2);
     a.density.reserve(obs.size());
-    for (const auto& o : obs) a.density.push_back(o.kernel(a.mu));
+    if (plain) {
+      const double c = M_1_SQRT_2PI * std::exp(-.5 * a.mu * a.mu);
+      for (size_t i = 0; i < obs.size(); ++i) {
+        const double e = std::exp(obs[i].lo * a.mu);
+        a.density.push_back(a.mu > 20 || obs[i].lo != obs[i].hi ? obs[i].kernel(a.mu) : c * base[i] * (e + 1 / e));
+      }
+    } else for (const auto& o : obs) a.density.push_back(o.kernel(a.mu));
     return a;
   }
 
@@ -191,35 +217,51 @@ struct Model {
   // For the arcsine DP with concentration 1/2, Y = (D_positive-alpha)/
   // (1-alpha) is uniform. Tilting by 2Y gives density 2y. Multiplying Y by
   // a uniform non-null fraction gives density 2(1-y) in the mixed branch.
-  void evaluate(Particle& p) const {
-    std::vector<double> dens(obs.size());
+  // Full pass over the sticks for the non-null mixture.
+  void mix(Particle& p) const {
+    auto out = std::make_shared<std::vector<double>>(obs.size(), 0.0);
+    std::vector<double>& dens = *out;
     for (size_t i = 0; i < obs.size(); ++i)
       if (obs[i].use_log) dens[i] = R_NegInf;
-    double left = 1, y = 0;
-    p.power = p.miss = p.joint = 0;
+    double left = 1;
+    p.y = p.np = p.nm = p.nj = 0;
     p.active = 0;
+    p.roundoff = 0;
     while (left > 0) {
       if (p.active == max_atoms) Rcpp::stop("Dirichlet process remainder exceeds tolerance.");
       Stick& s = p.sticks[p.active++];
       if (!s.atom) s.atom = std::make_shared<Atom>(atom(s.location));
       const Atom& a = *s.atom;
       double mass = s.take_mass(left);
-      y += mass * a.scaled;
-      p.power += mass * a.power;
-      p.miss  += mass * a.miss;
-      p.joint += mass * a.joint;
-      for (size_t i = 0; i < obs.size(); ++i) {
+      p.y += mass * a.scaled; p.np += mass * a.power; p.nm += mass * a.miss; p.nj += mass * a.joint;
+      if (plain) {
+        const double* from = a.density.data(); double* to = dens.data(); const size_t n = obs.size();
+        for (size_t i = 0; i < n; ++i) to[i] += mass * from[i];
+      } else for (size_t i = 0; i < obs.size(); ++i) {
         if (obs[i].use_log) dens[i] = log_add(dens[i], std::log(mass) + a.density[i]);
         else dens[i] += mass * a.density[i];
       }
     }
-
+    p.dens = out;
+  }
+  void finish(Particle& p) const {
+    const std::vector<double>& dens = *p.dens;
     double pi = p.pi0;
-    p.power = pi * alpha + (1 - pi) * p.power;
-    p.miss = pi * (1 - alpha) + (1 - pi) * p.miss;
-    p.joint = pi * alpha * alpha / 2 + (1 - pi) * p.joint;
-    p.log_target = std::log(2 * y) + selection(p.power, p.miss, p.no_selection);
-    for (size_t i = 0; i < obs.size(); ++i) {
+    p.power = pi * alpha + (1 - pi) * p.np;
+    p.miss = pi * (1 - alpha) + (1 - pi) * p.nm;
+    p.joint = pi * alpha * alpha / 2 + (1 - pi) * p.nj;
+    p.log_target = std::log(2 * p.y) + selection(p.power, p.miss, p.no_selection);
+    if (plain) {
+      double prod = 1;
+      for (size_t i = 0; i < obs.size(); ++i) {
+        const double v = pi * zero.density[i] + (1 - pi) * dens[i];
+        if (obs[i].count == 1 && v > 1e-100) {
+          prod *= v;
+          if (prod < 1e-100) { p.log_target += std::log(prod); prod = 1; }
+        } else p.log_target += obs[i].count * std::log(v);
+      }
+      p.log_target += std::log(prod);
+    } else for (size_t i = 0; i < obs.size(); ++i) {
       double val = obs[i].use_log ?
         log_add(std::log(pi) + zero.density[i], std::log1p(-pi) + dens[i]) :
         std::log(pi * zero.density[i] + (1 - pi) * dens[i]);
@@ -227,6 +269,34 @@ struct Model {
     }
     if (!std::isfinite(p.log_target))
       Rcpp::stop("Non-finite Bayesian likelihood. Check scores and interval endpoints.");
+  }
+  void evaluate(Particle& p) const { mix(p); finish(p); }
+  // One location changed: swap that atom's contribution.
+  void swap_atom(Particle& p, int j, const Atom& old) const {
+    auto fresh = std::make_shared<Atom>(atom(p.sticks[j].location));
+    const Atom& a = *fresh;
+    p.sticks[j].atom = fresh;
+    // The totals are cheap to add up again, so they never lose precision.
+    double left = 1, mass = 0;
+    p.y = p.np = p.nm = p.nj = 0;
+    for (int k = 0; k < p.active; ++k) {
+      const Stick& s = p.sticks[k];
+      const double m = s.take_mass(left);
+      if (k == j) mass = m;
+      p.y += m * s.atom->scaled; p.np += m * s.atom->power; p.nm += m * s.atom->miss; p.nj += m * s.atom->joint;
+    }
+    auto out = std::make_shared<std::vector<double>>(*p.dens);
+    double growth = 1;
+    for (size_t i = 0; i < obs.size(); ++i) {
+      const double before = (*out)[i], after = before + mass * (a.density[i] - old.density[i]);
+      (*out)[i] = after;
+      if (after < before) growth = after > 0 ? std::max(growth, before / after) : R_PosInf;
+    }
+    // Bound the relative roundoff since the last full sum. Add up again when it could matter.
+    p.roundoff = (p.roundoff + 1e-15) * growth;
+    if (!(p.roundoff < 1e-10)) return evaluate(p);
+    p.dens = out;
+    finish(p);
   }
 };
 
@@ -253,7 +323,7 @@ Stick& largest_location(Particle& p) {
   });
 }
 
-bool propose(Particle& p, Move move, double step, double& correction) {
+bool propose(Particle& p, Move move, double step, double& correction, int& changed, Stick& saved) {
   if (move == Move::null_fraction) {
     p.pi0 = move_uniform(p.pi0, step);
     return true;
@@ -264,6 +334,7 @@ bool propose(Particle& p, Move move, double step, double& correction) {
   if (move == Move::largest_location) {
     Stick& stick = largest_location(p);
     double old = stick.location;
+    changed = &stick - p.sticks.data(); saved = stick;
     stick.location += R::rnorm(0, .65);
     if (&largest_location(p) != &stick) return false;
     correction = .5 * (old * old - stick.location * stick.location);
@@ -274,6 +345,7 @@ bool propose(Particle& p, Move move, double step, double& correction) {
   int j = index_draw();
   if (j >= p.active) return false;
   Stick& stick = p.sticks[j];
+  changed = j; saved = stick;
   if (move == Move::location) {
     double scale = uniform() < .5 ? step : .35;
     stick.location = std::sqrt(1 - scale * scale) * stick.location + scale * R::rnorm(0, 1);
@@ -396,14 +468,23 @@ Rcpp::List sample_model(const Model& model, int n, int sweeps) {
       Particle& p = cloud[i];
       for (int s = 0; s < sweeps; ++s) {
         for (Move move : moves) {
-          Particle q = p;
-          double correction = 0;
-          if (!propose(q, move, step, correction)) continue;
-          model.evaluate(q);
+          Particle& q = p;
+          const State before = p;
+          Stick stick;
+          double correction = 0; int changed = -1;
+          if (!propose(q, move, step, correction, changed, stick)) {
+            if (changed >= 0) p.sticks[changed] = stick;
+            continue;
+          }
+          if (move == Move::null_fraction) model.finish(q);
+          else if (move == Move::location && model.plain) model.swap_atom(q, changed, *stick.atom);
+          else model.evaluate(q);
           ++proposed;
-          if (std::log(uniform()) < temperature * (q.log_target - p.log_target) + correction) {
-            p = std::move(q);
+          if (std::log(uniform()) < temperature * (q.log_target - before.log_target) + correction) {
             ++accepted;
+          } else {
+            static_cast<State&>(p) = before;
+            if (changed >= 0) p.sticks[changed] = stick;
           }
         }
       }
@@ -464,14 +545,20 @@ Rcpp::List zcurve_bayes_RCpp(Rcpp::NumericMatrix observations, int n_sig, int n_
   bool log_exact = false;
   for (int i = 0; i < observations.nrow(); ++i)
     if (observations(i, 0) > 30) log_exact = true;
+  // Ordinary tail probabilities are safe unless the reports support very large means.
+  bool log_tails = log_exact;
+  for (int i = 0; i < observations.nrow(); ++i)
+    if (observations(i, 0) > 10) log_tails = true;
 
   model.extreme = false;
   for (int i = 0; i < observations.nrow(); ++i) {
     double lo = observations(i, 0), hi = observations(i, 1);
-    model.obs.push_back({lo, hi, int(observations(i, 2)), log_exact || lo != hi});
+    model.obs.push_back({lo, hi, int(observations(i, 2)), lo != hi ? log_tails : log_exact});
     // A right-censored extreme still informs the largest mixture location.
     if (lo > 6 || (hi == R_PosInf && lo > model.cut)) model.extreme = true;
   }
+  model.plain = true;
+  for (const auto& o : model.obs) { if (o.use_log) model.plain = false; model.base.push_back(std::exp(-.5 * o.lo * o.lo)); }
   model.zero = model.atom(R_NegInf);
   if (branch == "all_null") return all_null(model, n);
   if (branch != "mixed" && branch != "all_alternative")

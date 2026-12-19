@@ -584,3 +584,11 @@ test_that("Bayesian intervals and population summaries coexist with profile inte
   expect_equal(ERR(x, conf.level = .80)$l.CI, summary(x, conf.level = .80)$coefficients[["ERR", "l.CI"]])
   expect_equal(included_n(x)$N, 8)
 })
+
+test_that("large retained scores do not break the incremental likelihood updates", {
+  fit <- function(z, ...) suppressWarnings(zcurve(z, method = "Bayes", control = list(
+    b = Inf, prior_all_null = 0, particles = 128, sweeps = 2, ...)))
+  set.seed(1)
+  expect_true(is.finite(fit(c(2, 2.1, 2.5, 3, 20), selection = "significant")$coefficients[["EDR"]]))
+  expect_true(is.finite(fit(rep(10, 5), selection = "counts", n_nonsignificant = 1)$coefficients[["EDR"]]))
+})
