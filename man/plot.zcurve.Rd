@@ -13,7 +13,10 @@
   y.anno = c(0.95, 0.88, 0.78, 0.71, 0.61, 0.53, 0.43, 0.35),
   x.anno = 0.6,
   cex.anno = 1,
-  ...
+  ...,
+  type = "zcurve",
+  model = NULL,
+  binwidth = 0.25
 )
 }
 \arguments{
@@ -43,9 +46,45 @@ of annotations relative to the figure's width.}
 
 \item{...}{Additional arguments including \code{main}, \code{xlab},
 \code{ylab}, \code{xlim}, \code{ylim}, \code{cex.axis}, \code{cex.lab}}
+
+\item{type}{What to plot. The default \code{"zcurve"} displays the
+fitted z-curve. For Bayesian fits, \code{"ncp"} and \code{"power"}
+show the distribution of absolute noncentrality parameters or power
+across studies before selection. \code{"edr"} compares the prior
+and posterior distributions of population mean power. Supply by name.}
+
+\item{model}{Optional population model for Bayesian distribution plots,
+as in \code{\link[=summary.zcurve]{summary.zcurve()}}. Defaults to averaging over population models.}
+
+\item{binwidth}{Interval width for distribution plots. Defaults to 0.25
+for NCPs and 0.05 for power and EDR. This only affects the display.}
 }
 \description{
 Plot fitted z-curve object
+}
+\details{
+For Bayesian fits the solid curve is the posterior mean
+density under the sampling design. \code{CI = TRUE} adds pointwise
+95 percent credible intervals. \code{extrapolate = TRUE} continues
+the significant density below the cutoff with a dashed line. Histograms
+are omitted for interval data. The significant-only and count-only
+designs display the fitted density above the cutoff. The Bayesian
+z-curve ends at a finite upper bound \code{b}. Scores above it count
+toward the normalization but do not appear in the last bin.
+
+NCP and power bars show the posterior mean fraction of studies in
+each interval. The point mass of true nulls is displayed separately at
+zero NCP or at power equal to the significance level. Use \code{CI = TRUE}
+for pointwise 95 percent credible intervals for these fractions.
+
+EDR bars show the posterior probability that mean power falls in each
+interval. The prior uses the same intervals. A separate point at the
+significance level represents the All null population. With \code{CI = TRUE}
+the horizontal line and dot show the 95 percent equal-tailed credible
+interval and posterior mean of EDR. See \link{control_Bayes} for the prior.
+Intervals are open on the left and closed on the right. The last interval
+ends at one for power and EDR. Use \code{plot_type} to select the graphics
+system for any plot.
 }
 \examples{
 \dontrun{

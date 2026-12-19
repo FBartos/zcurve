@@ -1,3 +1,10 @@
+## version 2.8.0
+
+- `zcurve(method = "Bayes")` adds an experimental Bayesian nonparametric selection model for independent test statistics. It estimates the expected discovery rate (EDR), the expected replicability rate (ERR) and the population distribution of study power. The default EM method is unchanged.
+- Choose `control$selection` to match how results were collected. The default `"reported"` design uses all reports and estimates the relative reporting probability of nonsignificant results. Use `"significant"` for a sample filtered by significance, `"counts"` when only the number of nonsignificant reports is available, or `"strata"` for separately sampled groups. Absolute z-scores above 6 are right-censored by default.
+- `summary(fit)` reports model-averaged estimates and credible intervals. Use `summary(fit, type = "models")` to compare All null, Mixed and All alternative, and `summary(fit)$mcse` to inspect Monte Carlo errors.
+- `power_distribution(fit)` summarizes the fraction of studies at or below each power cutoff. Use `plot(fit, type = "power")` or `type = "ncp"` for population distributions and `type = "edr"` to compare the prior and posterior for mean power. See `?control_Bayes` for assumptions, priors and examples.
+
 ## version 2.7.0
 
 - Loading the package shows a message that versions since 2.5.0 fix several issues and update the algorithm, so results can differ from earlier versions. It points to the NEWS and to installing an earlier version to fully reproduce an analysis.

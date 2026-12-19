@@ -1,6 +1,6 @@
 Package: zcurve
 Title: An Implementation of Z-Curves
-Version: 2.7.0
+Version: 2.8.0
 Authors@R: c(
     person("František", "Bartoš", email = "f.bartos96@gmail.com", role = c("aut", "cre")),
     person("Ulrich", "Schimmack", email = "ulrich.schimmack@utoronto.ca", role = c("aut")),
@@ -11,6 +11,8 @@ Description: An implementation of z-curves - a method for estimating expected di
     provides functions for fitting the density, EM, and censored EM version (Bartoš & Schimmack, 2022,
     <doi:10.15626/MP.2021.2720>; Schimmack & Bartoš, 2023, <doi: 10.1371/journal.pone.0290084>),
     as well as the original density z-curve (Brunner & Schimmack, 2020, <doi:10.15626/MP.2018.874>). 
+    A Bayesian nonparametric selection model estimates the population distribution
+    of study power and accounts for differential reporting by significance.
     Furthermore, the package provides summarizing and plotting functions for the fitted z-curve objects. 
     See the aforementioned articles for more information about the z-curves, expected discovery 
     and replicability rates, validation studies, and limitations.

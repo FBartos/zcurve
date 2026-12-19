@@ -13,15 +13,15 @@
   round.coef = 3,
   conf.level = 0.95,
   ci = "profile",
-  ...
+  ...,
+  model = NULL
 )
 }
 \arguments{
 \item{object}{A fitted z-curve object.}
 
-\item{type}{Whether the results \code{"results"} or the
-mixture mode parameters \code{"parameters"} should be
-returned. Defaults to  \code{"results"}.}
+\item{type}{Return \code{"results"} (default), \code{"parameters"} or,
+for Bayesian fits, \code{"models"} to compare population models.}
 
 \item{all}{Whether additional results, such as file drawer
 ration, expected and missing number of studies, and Soric FDR
@@ -42,7 +42,8 @@ be rounded. Defaults to \code{3}.}
 that the \code{ERR.adj} and \code{EDR.adj} arguments were calibrated
 for a 95\% CI and might not be appropriate for other confidence levels.}
 
-\item{ci}{Method for the ERR and EDR confidence intervals. \code{"profile"}
+\item{ci}{For Bayesian fits, omit this argument or use \code{"posterior"}.
+For other fits, the ERR and EDR confidence interval method. \code{"profile"}
 (default) inverts the profile likelihood ratio test for each rate, refitting the
 model with the share of scores above \code{b} as its own component. The default
 component means are refined to 0, 0.25, ..., \code{b}. Means set in \code{control}
@@ -55,6 +56,11 @@ get cluster-robust profile intervals (see Details). Other fits, and
 \code{ERR.adj} and \code{EDR.adj}.}
 
 \item{...}{Additional arguments}
+
+\item{model}{For Bayesian fits, condition on \code{"all_null"} (All null),
+\code{"mixed"} (Mixed) or \code{"all_alternative"} (All alternative).
+The default \code{NULL}
+averages over the population models. Supply this argument by name.}
 }
 \value{
 Summary of a z-curve object
@@ -92,6 +98,23 @@ The intervals can also undercover when one article dominates, so a
 warning is given when one article contributes 10\% or more of the significant results.
 A warning is also given when 15 or fewer articles contribute and the upper limit of the
 EDR interval is below .30, where the EDR interval covered less often in simulations.
+
+For Bayesian fits, \code{conf.level} sets the probability
+of posterior credible intervals. Use \code{type = "parameters"} for
+the cumulative distribution of study power. The default table shows
+ERR and EDR. Set \code{all = TRUE} for the population null fraction
+\code{pi0}, the null fraction among significant tests \code{Z0} and
+the relative reporting probability \code{w} when applicable, along
+with the derived measures. Set \code{model} for
+conditional results or power distributions without refitting.
+
+\code{type = "models"} returns one row per population model with
+positive prior probability. The \code{Prior} and \code{Posterior}
+columns give the averaging weights before and after observing the data.
+The remaining columns are posterior means within each model. These
+average over reporting uncertainty when applicable. \code{w} is the
+relative reporting probability, distinct from the model weights.
+See \link{control_Bayes}.
 }
 \seealso{
 \code{\link[=zcurve]{zcurve()}}

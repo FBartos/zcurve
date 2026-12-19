@@ -45,6 +45,106 @@ or the development version from [GitHub](https://github.com/) with:
 devtools::install_github("FBartos/zcurve")
 ```
 
+## Bayesian selection model
+
+Use the experimental `method = "Bayes"` to estimate study power from independent z-scores
+or two-sided p-values. The model uses absolute z-scores and allows
+nonsignificant results to be reported less often than significant ones.
+It requires no effect sizes or standard errors.
+
+- The **expected discovery rate (EDR)** is mean power across all studies
+  before selection.
+- The **expected replicability rate (ERR)** is the probability that a
+  significant result replicates in the same direction in an independent
+  study with the same power.
+
+The following example keeps every significant result and a random 25%
+of the nonsignificant results.
+
+``` r
+set.seed(42)
+z <- rnorm(200, 1.5)
+reported <- abs(z) >= qnorm(.975) | runif(length(z)) < .25
+z <- z[reported]
+fit <- zcurve::zcurve(z, method = "Bayes")
+summary(fit)
+summary(fit, all = TRUE)
+zcurve::power_distribution(fit, at = c(.05, .2, .5, .8))
+plot(fit, CI = TRUE)
+plot(fit, type = "ncp", binwidth = .25, annotation = TRUE)
+plot(fit, type = "power")
+plot(fit, type = "edr", CI = TRUE, annotation = TRUE)
+```
+
+The default summary reports ERR and EDR. Use `all = TRUE` to see the
+null fraction in the population (`pi0`), the null fraction among
+significant results (`Z0`) and the relative reporting probability (`w`)
+when applicable. The NCP plot shows the distribution of absolute
+noncentrality parameters before selection, with a separate point at zero.
+The power plot transforms each NCP to its two-sided power. Its bars give
+the estimated fraction of studies in each power interval. The EDR plot
+compares the prior and posterior for **mean power across all studies**.
+The separate point at the significance level represents the All null
+population. Change `binwidth` to adjust the display without refitting.
+
+The Bayesian model places a prior on the distribution of study
+power. By default, All null, Mixed and All alternative each have prior
+probability 1/3. In All null, EDR equals the significance level and ERR
+equals half that level. Conditional on some non-null studies, the prior
+on EDR is uniform from the significance level to 1. Very weak effects
+can be difficult to distinguish from true nulls, so the prior can
+influence the estimated null fraction.
+
+Use `summary(fit, type = "models")` to compare the prior and posterior
+weights of All null, Mixed and All alternative alongside their conditional
+estimates. For credible intervals within one population, use
+`summary(fit, model = "all_null")`, `model = "mixed"` or
+`model = "all_alternative"`. These summaries reuse the existing fit.
+
+By default, Bayesian fits use exact absolute z-scores up to 6. Each
+larger score contributes the probability of exceeding 6. This keeps
+the number of extreme results without fitting their exact magnitudes.
+Use `control = list(b = Inf)` for the unbounded likelihood. Extreme
+scores can make an unbounded fit appear precise even when it misses
+important parts of the posterior.
+
+The sampler uses 2,048 particles per continuous population model.
+`summary(fit)$mcse` estimates numerical error in the model averages
+and model probabilities. This differs from the posterior uncertainty
+shown by the credible intervals. If numerical diagnostics fail, the
+estimates themselves may be unstable and numerical errors are withheld.
+Check the upper bound, increase `control$particles` and compare another
+seed. See `summary(fit)$diagnostics` for the effective family counts.
+
+Choose `control$selection` based on how you collected the data.
+
+| Selection | Information used | Estimates reporting weight |
+|---|---|---|
+| `"reported"` (default) | All scores and the observed fraction significant | Yes |
+| `"significant"` | Significant scores only | No |
+| `"counts"` | Significant scores and the number of nonsignificant reports | Yes |
+| `"strata"` | Both sets of scores, conditioning on the sample size in each group | No |
+
+If you collected only significant scores, choose `"significant"`. If
+you sampled a fixed number from each group, choose `"strata"`. Using
+the scores on either side assumes constant reporting probabilities
+within that group.
+
+When only the count below the cutoff is available, supply it alongside
+the significant scores. If you have all the scores, omit the count and
+`"counts"` will count the nonsignificant reports for you.
+
+``` r
+significant <- abs(z) >= qnorm(.975)
+fit_counts <- zcurve::zcurve(
+  z[significant], method = "Bayes",
+  control = list(selection = "counts", n_nonsignificant = sum(!significant))
+)
+summary(fit_counts, type = "models")
+```
+
+See `?zcurve::control_Bayes` for prior choices and numerical diagnostics.
+
 ## Example
 
 Z-curve can be used to estimate expected replicability rate (ERR), expected discovery rate (EDR), and 

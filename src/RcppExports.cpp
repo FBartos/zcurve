@@ -10,6 +10,22 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// zcurve_bayes_RCpp
+Rcpp::List zcurve_bayes_RCpp(Rcpp::NumericMatrix observations, int n_sig, int n_low, int count_only, Rcpp::List control, std::string branch);
+RcppExport SEXP _zcurve_zcurve_bayes_RCpp(SEXP observationsSEXP, SEXP n_sigSEXP, SEXP n_lowSEXP, SEXP count_onlySEXP, SEXP controlSEXP, SEXP branchSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type observations(observationsSEXP);
+    Rcpp::traits::input_parameter< int >::type n_sig(n_sigSEXP);
+    Rcpp::traits::input_parameter< int >::type n_low(n_lowSEXP);
+    Rcpp::traits::input_parameter< int >::type count_only(count_onlySEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type control(controlSEXP);
+    Rcpp::traits::input_parameter< std::string >::type branch(branchSEXP);
+    rcpp_result_gen = Rcpp::wrap(zcurve_bayes_RCpp(observations, n_sig, n_low, count_only, control, branch));
+    return rcpp_result_gen;
+END_RCPP
+}
 // zdist_lpdf
 NumericVector zdist_lpdf(NumericVector x, double mu, double sigma, double a, double b);
 RcppExport SEXP _zcurve_zdist_lpdf(SEXP xSEXP, SEXP muSEXP, SEXP sigmaSEXP, SEXP aSEXP, SEXP bSEXP) {
@@ -365,6 +381,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_zcurve_zcurve_bayes_RCpp", (DL_FUNC) &_zcurve_zcurve_bayes_RCpp, 6},
     {"_zcurve_zdist_lpdf", (DL_FUNC) &_zcurve_zdist_lpdf, 5},
     {"_zcurve_tdist_lpdf", (DL_FUNC) &_zcurve_tdist_lpdf, 5},
     {"_zcurve_zdist_pdf", (DL_FUNC) &_zcurve_zdist_pdf, 5},
