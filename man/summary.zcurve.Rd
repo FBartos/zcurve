@@ -81,7 +81,9 @@ weight. For the ERR, \code{qchisq(conf.level, 1)} is also replaced by
 information. The degrees of freedom \code{df} are those of Bell and McCaffrey for that
 sandwich, under a working model in which results within an article are perfectly
 correlated. The EDR keeps the chi-square cutoff, which was already conservative for it
-in simulations.
+in simulations. Neither cutoff goes below \code{qchisq(conf.level, 1)}, so the intervals
+are never narrower than those of an unclustered fit. Without this limit they would shrink
+towards a single value when results within articles offset each other.
 The intervals target the rates of the significant results (each result counts once),
 as the point estimate does. They assume that each result was selected for its own
 significance. If articles are selected as a whole (e.g., only when a focal test is

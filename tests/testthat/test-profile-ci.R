@@ -332,7 +332,7 @@ test_that("EDR uses the chi-square cutoff and ERR the F cutoff", {
   adj <- attr(ci, "cluster")
   at  <- function(j, cutoff){
     f <- zcurve:::.zcurve_EM_profile_RCpp(z, quarter, stats::qnorm(.975), 6, rate_coef()[, j, drop = FALSE],
-                                          cutoff * adj["S", j], 1e-6, 1000L)
+                                          max(cutoff * adj["S", j], stats::qchisq(.95, 1)), 1e-6, 1000L)
     c(f$lower, f$upper)
   }
   expect_equal(unname(ci["EDR", ]), 1 / rev(at(1, stats::qchisq(.95, 1))), tolerance = 1e-6)
@@ -400,19 +400,57 @@ test_that("the low-rank Bell-McCaffrey df matches the dense computation", {
   expect_false(is.finite(zcurve:::.bell_mccaffrey_df(rep(0, 3), matrix(0, 3, 2), matrix(0, 3, 2), dense = FALSE)))
 })
 
-test_that("articles with identical results fall back to the cluster bootstrap", {
-  # Codex review: identical article score totals give a zero sandwich and zero-width intervals.
-  z <- rep(c(2.01, 4.5), 10)
-  expect_null(clustered_profile(z, rep(1:10, each = 2)))
-  expect_null(clustered_profile(rep(2.01, 10), 1:10))  # single active component
-  expect_null(clustered_profile(rep(2.01, 20), rep(1:5, 2:6)))  # identical results, unequal article sizes
-  expect_null(clustered_profile(c(rep(c(2.01, 4.5), 5), rep(c(4.5, 2.01), 5)), rep(1:10, each = 2)))  # permuted
-  expect_warning(expect_null(clustered_profile(c(2.5, 3, 4), c(1, 1, 1))), "100%")
-  # reordering rows leaves roundoff in the article totals; a vertex fit must still fall back
+unclustered_profile <- function(z, mu = quarter, conf.level = .95){
+  f <- zcurve:::.zcurve_EM_profile_RCpp(z, mu, stats::qnorm(.975), 6, rate_coef(mu),
+                                        stats::qchisq(conf.level, 1), 1e-6, 1000L)
+  rbind(ERR = c(f$lower[2], f$upper[2]), EDR = 1 / c(f$upper[1], f$lower[1]))
+}
+
+test_that("articles with identical results get the unclustered interval", {
+  # identical article score totals give a zero sandwich, which would give zero-width intervals
+  # reordering rows leaves roundoff in the totals and must not change the interval
+  expect_unclustered <- function(z, id)
+    expect_equal(unclass(suppressWarnings(clustered_profile(z, id)))[, 1:2], unclustered_profile(z), tolerance = 1e-6)
+  expect_unclustered(rep(c(2.01, 4.5), 10), rep(1:10, each = 2))
+  expect_unclustered(c(rep(c(2.01, 4.5), 5), rep(c(4.5, 2.01), 5)), rep(1:10, each = 2))  # permuted
+  expect_unclustered(rep(2.01, 10), 1:10)              # single active component
+  expect_unclustered(rep(2.01, 20), rep(1:5, 2:6))     # identical results, unequal article sizes
   set.seed(18)
-  z <- seq(1.97, 2.1, length.out = 12)
-  expect_null(clustered_profile(rep(z, 20), rep(1:20, each = 12)))
-  expect_null(clustered_profile(unlist(lapply(1:20, function(i) sample(z))), rep(1:20, each = 12)))
+  z <- seq(1.97, 2.1, length.out = 12)                 # single active component, varying results
+  expect_unclustered(rep(z, 20), rep(1:20, each = 12))
+  expect_unclustered(unlist(lapply(1:20, function(i) sample(z))), rep(1:20, each = 12))
+})
+
+test_that("a single article falls back to the cluster bootstrap", {
+  expect_warning(expect_null(clustered_profile(c(2.5, 3, 4), c(1, 1, 1))), "100%")
+})
+
+test_that("cluster-robust intervals are never narrower than the unclustered ones", {
+  # each article has one weak and one strong result, so the article totals hardly vary
+  set.seed(3)
+  z  <- rep(c(2.05, 4.5), 10) + rnorm(20, 0, .01)
+  id <- rep(1:10, each = 2)
+  for (level in c(.8, .95)) {
+    ci <- suppressWarnings(clustered_profile(z, id, level))
+    expect_true(all(attr(ci, "cluster")["S", ] < .01))
+    expect_equal(unclass(ci)[, 1:2], unclustered_profile(z, conf.level = level), tolerance = 1e-6)
+  }
+  set.seed(21)
+  for (i in 1:10) {
+    z  <- simulate_z(40, c(0, 2, 4), c(.5, .35, .15))
+    ci <- suppressWarnings(clustered_profile(z, rep(1:20, each = 2)))
+    un <- unclustered_profile(z)
+    expect_true(all(ci[, 1] <= un[, 1] + 1e-6 & ci[, 2] >= un[, 2] - 1e-6))
+  }
+})
+
+test_that("clustered fits use the means set by the user", {
+  set.seed(22)
+  z   <- simulate_z(60, 3.5, 1)
+  fit <- suppressWarnings(zcurve_clustered(zcurve_data(sprintf("z = %.8f", z), id = rep(1:20, each = 3)),
+                                           method = "b", bootstrap = 20, control = list(mu = 3:6)))
+  expect_equal(summary(fit)$model$ci_type, "cluster-robust profile likelihood")
+  expect_gte(fit$profile_CI["ERR", 1], min(rate_coef(3:6)[, "ERR"]) - 1e-9)
 })
 
 test_that("results without an article ID count as separate articles", {

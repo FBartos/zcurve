@@ -468,6 +468,9 @@ NULL
 # cutoff qf(conf.level, 1, df) * S. EDR uses qchisq(conf.level, 1) * S: its profile statistic
 # falls below the chi-square reference in most simulated populations, so that cutoff is
 # already conservative and the F correction only widened the interval.
+# Neither cutoff goes below qchisq(conf.level, 1), so the interval is never narrower than the
+# unclustered one. Articles with offsetting results have nearly equal score totals, S close to
+# zero, and the interval would otherwise collapse around the estimate.
 .zcurve_EM_profile_clustered <- function(x, id, mu, control, coef, conf.level){
 
   a   <- control$a
@@ -489,12 +492,17 @@ NULL
   fit <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, 0, drop = FALSE],
                                  cutoff = stats::qchisq(conf.level, 1), tol = 1e-6, max_iter = 1000L)
   adj <- .profile_cluster_adjustment(x, id, mu, a, b, fit$weights, coef)
-  # e.g. articles with identical score totals: no usable sandwich, keep the bootstrap
+  # S at roundoff level (e.g. articles with identical results): the unclustered cutoff applies
+  flat <- !is.finite(adj["S", ]) | adj["S", ] <= 1e-8
   # tr(K)^2 / tr(K^2) >= 1 for any K, so a df below 1 or not finite means roundoff in a degenerate K
-  if(!all(is.finite(adj) & adj["S", ] > 1e-8 & adj["df", ] >= 1 - 1e-8))
+  # and no usable sandwich: keep the bootstrap
+  if(any(!flat & !(is.finite(adj["df", ]) & adj["df", ] >= 1 - 1e-8)))
     return(NULL)
   # targets in the order of coef: EDR, ERR
-  cutoff <- c(stats::qchisq(conf.level, 1), stats::qf(conf.level, 1, max(adj["df", 2], 1))) * adj["S", ]
+  unclustered <- stats::qchisq(conf.level, 1)
+  cutoff      <- rep(unclustered, 2)
+  if(!flat[1]) cutoff[1] <- max(unclustered, unclustered * adj["S", 1])
+  if(!flat[2]) cutoff[2] <- max(unclustered, stats::qf(conf.level, 1, max(adj["df", 2], 1)) * adj["S", 2])
 
   ci <- sapply(1:2, function(j){
     f <- .zcurve_EM_profile_RCpp(x = x, mu = mu, a = a, b = b, coef = coef[, j, drop = FALSE],
@@ -512,7 +520,7 @@ NULL
 }
 
 # Design effect S and Bell-McCaffrey df for each column of coef (a linear target in the
-# weights w on the quarter grid plus the class above b), with articles id = 1..G.
+# weights w on the means mu plus the class above b), with articles id = 1..G.
 .profile_cluster_adjustment <- function(x, id, mu, a, b, w, coef){
 
   G   <- max(id)
