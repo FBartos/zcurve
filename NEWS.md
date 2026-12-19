@@ -1,6 +1,6 @@
 ## version 2.7.1
 
-- Adds an optional estimator of ERR and EDR, `control = list(estimator = "average")`. It averages over many simulated populations, weighted by how well each explains the significant results, instead of using the single best-fitting mixture. In 15 simulated scenarios not used to develop it, its EDR RMSE was 11% to 15% lower than that of z-curve 3.0, and its ERR RMSE was about the same. When all studies had the same true power, it underestimated EDR more at 50 results (by 18 vs 14 percentage points) ([code and results](https://gist.github.com/shaheedazaad/4ca0cad04cc7eb106bbb84d72cd4f0de)). It needs exact, unclustered results and the default fitting range. The default remains the EM estimate. See `?control_EM`.
+- Adds an optional estimator of ERR and EDR, `control = list(estimator = "average")`. It averages over many simulated populations, weighted by how well each explains the significant results, instead of using the single best-fitting mixture. In 15 simulated scenarios not used to choose its final settings, its EDR RMSE was 11% to 15% lower than that of z-curve 3.0, and its ERR RMSE was about the same. When all studies had the same true power, it underestimated EDR more at 50 results (by 18 vs 14 percentage points) ([code and results](https://gist.github.com/shaheedazaad/4ca0cad04cc7eb106bbb84d72cd4f0de)). It needs exact, unclustered results and the default fitting range. The default remains the EM estimate. See `?control_EM`.
 
 ## version 2.7.0
 
