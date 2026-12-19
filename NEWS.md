@@ -4,6 +4,7 @@
 - `ERR()`, `EDR()` and the other estimate functions accept `ci` and `conf.level`.
 - Fits created by earlier versions must be refitted to obtain profile intervals. `summary(fit, ci = "bootstrap")` still returns their stored bootstrap intervals.
 - `zcurve_clustered(method = "b")` fits of exact z-scores get cluster-robust profile likelihood intervals, which account for dependent results within articles. In simulations they covered better than the adjusted cluster bootstrap with few articles, at the cost of wider intervals. A warning is given when one article contributes 40% or more of the significant results, or when 15 or fewer articles give a low EDR. Censored and weighted (`method = "w"`) fits keep bootstrap intervals.
+- `zcurve_clustered()` treats results without an article ID as separate articles. The cluster bootstrap previously dropped them.
 
 ## version 2.6.1
 

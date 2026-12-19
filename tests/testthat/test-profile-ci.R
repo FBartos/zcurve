@@ -397,10 +397,22 @@ test_that("articles with identical results fall back to the cluster bootstrap", 
 
 test_that("results without an article ID count as separate articles", {
   set.seed(16)
-  z  <- simulate_z(60, c(0, 2, 4), c(.5, .35, .15))
-  id <- c(rep(1:20, each = 2), rep(NA, 20))
-  expect_warning(ci <- clustered_profile(z, id), "20 significant results have no article ID")
-  expect_equal(unclass(ci), unclass(clustered_profile(z, c(rep(1:20, each = 2), 21:40))))
+  z   <- c(simulate_z(45, c(0, 2, 4), c(.5, .35, .15)), rep(7, 15))
+  txt <- c(sprintf("z = %.8f", z), "p < .01")
+  id  <- c(rep(sprintf("%02d", 1:15), each = 3), rep(NA, 16))
+  own <- c(rep(sprintf("%02d", 1:15), each = 3), 16:31)
+  fit <- function(rows, id, method){
+    set.seed(1)
+    zcurve_clustered(zcurve_data(txt[rows], id = id[rows]), method = method, bootstrap = 30)
+  }
+  for (rows in list(1:60, 1:61)) for (method in c("b", "w")) {  # exact only, and with a censored result
+    w <- capture_warnings(blank <- fit(rows, id, method))
+    expect_match(w, sprintf("%d results have no article ID", length(rows) - 45), all = FALSE)
+    filled <- suppressWarnings(fit(rows, own, method))
+    expect_equal(blank[c("coefficients", "coefficients_boot", "profile_CI")],
+                 filled[c("coefficients", "coefficients_boot", "profile_CI")])
+    expect_gt(max(blank$boot$prop_high), 0)  # the bootstrap used to drop these rows
+  }
 })
 
 test_that("clustered fits from older versions ask for a refit", {

@@ -470,13 +470,7 @@ NULL
   b   <- control$b
   sig <- x > a
   x   <- x[sig]
-  id  <- id[sig]
-  # a result without an article ID is its own article
-  if(anyNA(id))
-    warning(sprintf(paste0("%i significant results have no article ID and are treated as separate articles ",
-                           "in the cluster-robust intervals."), sum(is.na(id))), call. = FALSE)
-  id  <- ifelse(is.na(id), paste0("\001", seq_along(id)), as.character(id))
-  id  <- match(id, unique(id))
+  id  <- match(id[sig], unique(id[sig]))
   # Simulations: with one article holding 40% or more of the significant results, worst-case
   # coverage of these intervals fell to 86-92%; below that it stayed near nominal.
   share <- max(tabulate(id)) / length(id)
