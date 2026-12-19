@@ -44,10 +44,11 @@ for a 95\% CI and might not be appropriate for other confidence levels.}
 
 \item{ci}{Method for the ERR and EDR confidence intervals. \code{"profile"}
 (default) inverts the profile likelihood ratio test for each rate, refitting the
-model on component means 0, 0.25, ..., \code{b} with the share of scores above
-\code{b} as its own component. It is available for EM fits of exact z-scores
-with fixed component means on that grid, unit standard deviations, the default
-fitting cutoff \code{a} (up to 5) and a finite \code{b} up to 14.75, and does not need
+model with the share of scores above \code{b} as its own component. The default
+component means are refined to 0, 0.25, ..., \code{b}. Means set in \code{control}
+are used as they are. It is available for EM fits of exact z-scores with fixed
+component means, unit standard deviations, the default fitting cutoff \code{a} (up to
+5) and a finite \code{b} (from 6 to 14.75 with the default means), and does not need
 bootstrap samples. Other fits, and \code{ci = "bootstrap"}, use percentile
 bootstrap intervals widened by \code{ERR.adj} and \code{EDR.adj}.}
 
@@ -61,8 +62,8 @@ Summarize fitted z-curve object
 }
 \details{
 Profile intervals contain every rate whose constrained fit lowers the
-log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. They are computed on
-a finer grid of component means than the point estimate, so in rare cases the
+log-likelihood by at most \code{qchisq(conf.level, 1) / 2}. With the default means they
+are computed on a finer grid than the point estimate, so in rare cases the
 estimate would fall outside its interval. The nearer bound is then moved to the
 estimate, which can only widen the interval, and a warning is given.
 

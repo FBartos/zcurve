@@ -401,8 +401,8 @@ NULL
 }
 
 # Profile likelihood intervals for EDR and ERR from exact scores, on means 0, 0.25, ..., b
-# with unit SDs and the class above b as its own component (power 1). Returns NULL when
-# the fit is not an unclustered exact-score fixed-means EM fit.
+# (or the means set by the user) with unit SDs and the class above b as its own component
+# (power 1). Returns NULL when the fit is not an unclustered exact-score fixed-means EM fit.
 .zcurve_EM_profile <- function(object, conf.level = 0.95){
 
   if(length(conf.level) != 1 || !is.finite(conf.level) || conf.level <= 0 || conf.level >= 1)
@@ -428,12 +428,16 @@ NULL
   if(control$a > 5)
     return(NULL)
 
-  # The quarter grid must refine the fitted model (contain its means) and stay small
-  # enough for the dense Newton solve.
-  if(control$b > 14.75)
-    return(NULL)
-  mu <- seq(0, control$b, by = .25)
-  if(!all(vapply(control$mu, function(m) any(abs(mu - m) < 1e-9), logical(1))))
+  # The default means are refined to a quarter grid that contains them, so effects between
+  # whole numbers are covered. Means set by the user define the model and are used as they are.
+  # The dense Newton solve needs a small grid (b = 14.75 gives 60 means).
+  mu <- control$mu
+  if(isTRUE(all.equal(mu, 0:6))){
+    if(control$b < 6 || control$b > 14.75)
+      return(NULL)
+    mu <- seq(0, control$b, by = .25)
+  }
+  if(length(mu) > 60)
     return(NULL)
 
   # Censored intervals starting at b are known to lie above it.
