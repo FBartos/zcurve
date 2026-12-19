@@ -16,15 +16,16 @@
 #' @param p.lb a vector with start of censoring intervals of censored two-sided p-values.
 #' @param p.ub a vector with end of censoring intervals of censored two-sided p-values.
 #' @param method the method to be used for fitting. Possible options are
-#' Expectation Maximization \code{"EM"} and density \code{"density"},
-#' defaults to \code{"EM"}.
+#' Expectation Maximization \code{"EM"} (default), \code{"density"}, and
+#' Bayesian selection modeling \code{"Bayes"}. See [control_Bayes].
 #' @param bootstrap the number of bootstraps for estimating CI. To skip
-#' bootstrap specify \code{FALSE}.
+#' bootstrap specify \code{FALSE}. Bayesian fits use posterior intervals
+#' and skip the bootstrap by default.
 #' @param parallel  whether the bootstrap should be performed in parallel.
 #' Defaults to \code{FALSE}. The implementation is not completely stable
 #' and might cause a connection error.
 #' @param control additional options for the fitting algorithm more details in
-#' \link[=control_EM]{control EM} or \link[=control_density]{control density}.
+#' [control_EM], [control_density] or [control_Bayes].
 #'
 #' @details The function returns the EM method by default and changing 
 #' \code{method = "density"} gives the KD2 version of z-curve as outlined in
@@ -84,8 +85,21 @@
 #' @seealso [summary.zcurve()], [plot.zcurve()], [control_EM], [control_density]
 zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", bootstrap = 1000, parallel = FALSE, control = NULL){
   
-  if(!method %in% c("EM", "density"))
+  if(!method %in% c("EM", "density", "Bayes"))
     stop("Wrong method, select a supported option")
+
+  if(method == "Bayes"){
+    if(!missing(bootstrap) && !identical(bootstrap, FALSE) && !isTRUE(bootstrap == 0))
+      stop("Bayesian fits use posterior intervals. Omit 'bootstrap' or set it to FALSE.", call. = FALSE)
+    if(!identical(parallel, FALSE))
+      stop("'parallel' applies only to the bootstrap.", call. = FALSE)
+    if(!missing(data) && (!missing(z) || !missing(p) || !missing(z.lb) ||
+                          !missing(z.ub) || !missing(p.lb) || !missing(p.ub)))
+      stop("Supply 'data' or individual Bayesian inputs, not both.", call. = FALSE)
+    if((!missing(p) && anyNA(p)) || (!missing(p.lb) && anyNA(p.lb)) ||
+       (!missing(p.ub) && anyNA(p.ub)))
+      stop("Bayesian fits require non-missing p-values and bounds.", call. = FALSE)
+  }
   
   # set bootstrap
   if(!is.numeric(bootstrap)){
@@ -110,7 +124,7 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
         stop("Wrong z-scores input: Data are not nummeric.")
       if(!is.vector(z))
         stop("Wrong z-scores input: Data are not a vector.")
-      if(all(z <= 1 & z >= 0))
+      if(method != "Bayes" && all(z <= 1 & z >= 0))
         stop("It looks like you are entering p-values rather than z-scores. To use p-values, explicitly name your argument 'zcurve(p = [vector of p-values])'.")
     }
     if(!missing(p)){
@@ -140,6 +154,8 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     control <- .zcurve_EM.control(control)
   }else if(method == "density"){
     control <- .zcurve_density.control(control)
+  }else if(method == "Bayes"){
+    control <- .zcurve_Bayes.control(control)
   }
   
   # significance cutoff for counting significant results (independent of the fitting range)
@@ -182,6 +198,12 @@ zcurve       <- function(z, z.lb, z.ub, p, p.lb, p.ub, data, method = "EM", boot
     N_obs <- length(z) + length(lb)
     N_sig <- sum(.snap_z_cutoff(z, z_sig) >= z_sig) +
       sum(.snap_z_cutoff(bounds$reported, z_sig) >= z_sig)
+  }
+
+  if(method == "Bayes"){
+    if(!missing(data) && anyDuplicated(c(data$precise$id, data$censored$id)))
+      stop("Bayesian z-curve requires independent tests. Repeated cluster IDs are unsupported.", call. = FALSE)
+    return(.zcurve_Bayes(object, z, lb, ub, control))
   }
 
   prepared <- .prepare_censoring(z, lb, ub, control)
@@ -381,9 +403,12 @@ print.zcurve         <- function(x, ...){
 #' Summarize fitted z-curve object
 #'
 #' @param object A fitted z-curve object.
-#' @param type Whether the results \code{"results"} or the 
-#' mixture mode parameters \code{"parameters"} should be 
-#' returned. Defaults to  \code{"results"}.
+#' @param type Return \code{"results"} (default), \code{"parameters"} or,
+#' for Bayesian fits, \code{"models"} to compare population models.
+#' @param model For Bayesian fits, condition on \code{"all_null"} (All null),
+#' \code{"mixed"} (Mixed) or \code{"all_alternative"} (All alternative).
+#' The default \code{NULL}
+#' averages over the population models. Supply this argument by name.
 #' @param all Whether additional results, such as file drawer 
 #' ration, expected and missing number of studies, and Soric FDR 
 #' be returned. Defaults to \code{FALSE}
@@ -398,7 +423,8 @@ print.zcurve         <- function(x, ...){
 #' @param conf.level Confidence level for the confidence intervals. Note 
 #' that the \code{ERR.adj} and \code{EDR.adj} arguments were calibrated 
 #' for a 95% CI and might not be appropriate for other confidence levels.
-#' @param ci Method for the ERR and EDR confidence intervals. \code{"profile"}
+#' @param ci For Bayesian fits, omit this argument or use \code{"posterior"}.
+#' For other fits, the ERR and EDR confidence interval method. \code{"profile"}
 #' (default) inverts the profile likelihood ratio test for each rate, refitting the
 #' model with the share of scores above \code{b} as its own component. The default
 #' component means are refined to 0, 0.25, ..., \code{b}. Means set in \code{control}
@@ -441,13 +467,40 @@ print.zcurve         <- function(x, ...){
 #' A warning is also given when 15 or fewer articles contribute and the upper limit of the
 #' EDR interval is below .30, where the EDR interval covered less often in simulations.
 #'
+#' For Bayesian fits, \code{conf.level} sets the probability
+#' of posterior credible intervals. Use \code{type = "parameters"} for
+#' the cumulative distribution of study power. The default table shows
+#' ERR and EDR. Set \code{all = TRUE} for the population null fraction
+#' \code{pi0}, the null fraction among significant tests \code{Z0} and
+#' the relative reporting probability \code{w} when applicable, along
+#' with the derived measures. Set \code{model} for
+#' conditional results or power distributions without refitting.
+#'
+#' \code{type = "models"} returns one row per population model with
+#' positive prior probability. The \code{Prior} and \code{Posterior}
+#' columns give the averaging weights before and after observing the data.
+#' The remaining columns are posterior means within each model. These
+#' average over reporting uncertainty when applicable. \code{w} is the
+#' relative reporting probability, distinct from the model weights.
+#' See [control_Bayes].
+#'
 #' @return Summary of a z-curve object
 #' 
 #' @method summary zcurve
 #' @export summary.zcurve
 #' @rawNamespace S3method(summary, zcurve)
 #' @seealso [zcurve()]
-summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj = .03, EDR.adj = .05, round.coef = 3, conf.level = 0.95, ci = "profile", ...){
+summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj = .03, EDR.adj = .05, round.coef = 3, conf.level = 0.95, ci = "profile", ..., model = NULL){
+
+  if(object$method == "Bayes"){
+    if(!missing(ci) && !identical(ci, "posterior"))
+      stop("Bayesian fits use posterior intervals. Omit ci or use ci = \"posterior\".", call. = FALSE)
+    if(!missing(ERR.adj) || !missing(EDR.adj))
+      stop("Bootstrap adjustments do not apply to posterior intervals.", call. = FALSE)
+    return(.summary_Bayes(object, type, all, round.coef, conf.level, model))
+  }
+  if(!is.null(model) || type %in% c("model","models"))
+    stop("Population model summaries require a Bayesian fit.", call. = FALSE)
 
   ci_requested <- !missing(ci)
   ci <- match.arg(ci, c("profile", "bootstrap"))
@@ -641,6 +694,7 @@ summary.zcurve       <- function(object, type = "results", all = FALSE, ERR.adj 
 #' @rawNamespace S3method(print, summary.zcurve)
 #' @seealso [zcurve()]
 print.summary.zcurve <- function(x, ...){
+  if(identical(x$model$method, "Bayes")) return(.print_Bayes(x))
   
   cat("Call:\n")
   print(x$call)
@@ -678,20 +732,26 @@ print.summary.zcurve <- function(x, ...){
     cat(paste(c("\033[0;31m", "Model did not converge in ", x$model$iter, " iterations", "\033[0m", "\n"), collapse = ""))
   }
   
-  obs_proportion <- stats::prop.test(x$model$N_sig, x$model$N_all, conf.level = conf.level)
-  input_type <- x$model$input_type
+  .print_zcurve_input(x$model, conf.level)
+  cat(paste(c(x$model$fit_stat," = " , .r2d(x$model$fit_index[1]), fit_index_CI, "\n"), collapse = ""))
+  if(!is.null(x$model$ci_type))
+    cat(paste0(paste(intersect(c("ERR", "EDR"), rownames(x$coefficients)), collapse = " and "), " ", CI_label, " CIs: ", x$model$ci_type, ".\n"))
+
+}
+
+.print_zcurve_input <- function(model, conf.level){
+  # Only the observed proportion and its score interval are used here.
+  obs_proportion <- suppressWarnings(stats::prop.test(model$N_sig, model$N_all, conf.level = conf.level))
+  CI_label <- paste0(format(conf.level * 100), "%")
+  input_type <- model$input_type
   input_label <- if(!length(input_type) || identical(input_type, "zcurve-data")){
     "Test results"
   }else{
     paste(paste0(input_type, "-values"), collapse = " and ")
   }
-  cat(paste0(input_label, ": ", x$model$N_all, " supplied, ", x$model$N_sig,
+  cat(paste0(input_label, ": ", model$N_all, " supplied, ", model$N_sig,
              " significant (ODR = ", .r2d(obs_proportion$estimate), ", ", CI_label,
              " CI [", .r2d(obs_proportion$conf.int[1]), ", ", .r2d(obs_proportion$conf.int[2]), "]).\n"))
-  cat(paste(c(x$model$fit_stat," = " , .r2d(x$model$fit_index[1]), fit_index_CI, "\n"), collapse = ""))
-  if(!is.null(x$model$ci_type))
-    cat(paste0(paste(intersect(c("ERR", "EDR"), rownames(x$coefficients)), collapse = " and "), " ", CI_label, " CIs: ", x$model$ci_type, ".\n"))
-  
 }
 
 #' Plot fitted z-curve object
@@ -706,6 +766,15 @@ print.summary.zcurve <- function(x, ...){
 #' @param plot_type Type of plot to by produced. Defaults to \code{"base"} 
 #' for th base plotting function. An alternative is \code{"ggplot"} for a 
 #' ggplot2.
+#' @param type What to plot. The default \code{"zcurve"} displays the
+#' fitted z-curve. For Bayesian fits, \code{"ncp"} and \code{"power"}
+#' show the distribution of absolute noncentrality parameters or power
+#' across studies before selection. \code{"edr"} compares the prior
+#' and posterior distributions of population mean power. Supply by name.
+#' @param model Optional population model for Bayesian distribution plots,
+#' as in [summary.zcurve()]. Defaults to averaging over population models.
+#' @param binwidth Interval width for distribution plots. Defaults to 0.25
+#' for NCPs and 0.05 for power and EDR. This only affects the display.
 #' @param y.anno A vector of length 8 specifying the y-positions
 #'   of the individual annotation lines relative to the figure's height.
 #'   Defaults to \code{c(.95, .88, .78, .71, .61, .53, .43, .35)}
@@ -716,6 +785,28 @@ print.summary.zcurve <- function(x, ...){
 #' \code{ylab}, \code{xlim}, \code{ylim}, \code{cex.axis}, \code{cex.lab}
 #'
 #' @method plot zcurve
+#' @details For Bayesian fits the solid curve is the posterior mean
+#' density under the sampling design. \code{CI = TRUE} adds pointwise
+#' 95 percent credible intervals. \code{extrapolate = TRUE} continues
+#' the significant density below the cutoff with a dashed line. Histograms
+#' are omitted for interval data. The significant-only and count-only
+#' designs display the fitted density above the cutoff. The Bayesian
+#' z-curve ends at a finite upper bound \code{b}. Scores above it count
+#' toward the normalization but do not appear in the last bin.
+#'
+#' NCP and power bars show the posterior mean fraction of studies in
+#' each interval. The point mass of true nulls is displayed separately at
+#' zero NCP or at power equal to the significance level. Use \code{CI = TRUE}
+#' for pointwise 95 percent credible intervals for these fractions.
+#'
+#' EDR bars show the posterior probability that mean power falls in each
+#' interval. The prior uses the same intervals. A separate point at the
+#' significance level represents the All null population. With \code{CI = TRUE}
+#' the horizontal line and dot show the 95 percent equal-tailed credible
+#' interval and posterior mean of EDR. See [control_Bayes] for the prior.
+#' Intervals are open on the left and closed on the right. The last interval
+#' ends at one for power and EDR. Use \code{plot_type} to select the graphics
+#' system for any plot.
 #' @export plot.zcurve
 #' @rawNamespace S3method(plot, zcurve)
 #' 
@@ -735,9 +826,10 @@ print.summary.zcurve <- function(x, ...){
 #' }
 #' @seealso [zcurve()]
 plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate = FALSE, plot_type = "base",
-                                 y.anno = c(.95, .88, .78, .71, .61, .53, .43, .35), x.anno = .6, cex.anno = 1, ...){
+                                 y.anno = c(.95, .88, .78, .71, .61, .53, .43, .35), x.anno = .6, cex.anno = 1, ...,
+                                 type = "zcurve", model = NULL, binwidth = .25){
  
-  if(is.null(x$boot))
+  if(is.null(x$boot) && x$method != "Bayes")
     CI <- FALSE
   
   if(substr(tolower(plot_type), 1, 1) == "b"){
@@ -749,6 +841,16 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
   }
   
   additional <- list(...)
+  type <- match.arg(tolower(type), c("zcurve","ncp","power","edr"))
+  if(type != "zcurve"){
+    if(x$method != "Bayes") stop("Distribution plots require a Bayesian fit.", call. = FALSE)
+    if(extrapolate) stop("These distributions already represent the population before selection.", call. = FALSE)
+    if(missing(binwidth) && type != "ncp") binwidth <- .05
+    return(.plot_bayes_distribution(x, type, plot_type, CI, model, binwidth, additional,
+                                    annotation, x.anno, y.anno, cex.anno))
+  }
+  if(!is.null(model) || !missing(binwidth))
+    stop("'model' and 'binwidth' apply only to distribution plots.", call. = FALSE)
   if(is.null(additional$main)){
     main <- paste(c("z-curve (", ifelse(is.null(x$control$model), "custom", x$control$model), " via ", x$method, ")"), collapse = "")
   }else{
@@ -785,6 +887,13 @@ plot.zcurve          <- function(x, annotation = FALSE, CI = FALSE, extrapolate 
     cex.lab <- additional$cex.lab
   }
   
+  if(x$method == "Bayes"){
+    if(is.null(additional$main)) main <- paste0("Bayesian z-curve (", x$control$selection, ")")
+    if(is.null(additional$xlab)) xlab <- "Absolute z-score"
+    return(.plot_Bayes(x, plot_type, CI, extrapolate, annotation, main, xlab, ylab,
+                       xlim, ylim, cex.axis, cex.lab, x.anno, y.anno, cex.anno))
+  }
+
   if(anyNA(x$fit$weights)) stop("There is no estimated in-range mass to plot.", call. = FALSE)
   
   # set breaks for the histogram

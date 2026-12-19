@@ -35,18 +35,19 @@ z-scores.}
 \item{data}{an object created with \code{\link[=zcurve_data]{zcurve_data()}} function.}
 
 \item{method}{the method to be used for fitting. Possible options are
-Expectation Maximization \code{"EM"} and density \code{"density"},
-defaults to \code{"EM"}.}
+Expectation Maximization \code{"EM"} (default), \code{"density"}, and
+Bayesian selection modeling \code{"Bayes"}. See \link{control_Bayes}.}
 
 \item{bootstrap}{the number of bootstraps for estimating CI. To skip
-bootstrap specify \code{FALSE}.}
+bootstrap specify \code{FALSE}. Bayesian fits use posterior intervals
+and skip the bootstrap by default.}
 
 \item{parallel}{whether the bootstrap should be performed in parallel.
 Defaults to \code{FALSE}. The implementation is not completely stable
 and might cause a connection error.}
 
 \item{control}{additional options for the fitting algorithm more details in
-\link[=control_EM]{control EM} or \link[=control_density]{control density}.}
+\link{control_EM}, \link{control_density} or \link{control_Bayes}.}
 }
 \value{
 The fitted z-curve object

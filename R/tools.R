@@ -221,7 +221,7 @@ ODR   <- function(object, round.coef = 3){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, ci = "bootstrap")$model
+  sum <- if(object$method == "Bayes") summary(object)$model else summary(object, ci = "bootstrap")$model
   prt <- stats::prop.test(sum$N_sig, sum$N_all)
   
   val <- list()
@@ -319,7 +319,7 @@ significant_n      <- function(object){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, ci = "bootstrap")$model
+  sum <- if(object$method == "Bayes") summary(object)$model else summary(object, ci = "bootstrap")$model
   
   val <- list()
   val[["N"]] <- sum$N_sig
@@ -334,7 +334,7 @@ included_n         <- function(object){
   
   if(!is.zcurve(object))stop("The functions requires an 'zcurve' object.")
   
-  sum <- summary(object, ci = "bootstrap")$model
+  sum <- if(object$method == "Bayes") summary(object)$model else summary(object, ci = "bootstrap")$model
   
   val <- list()
   val[["N"]] <- sum$N_used
