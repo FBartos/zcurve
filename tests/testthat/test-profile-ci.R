@@ -127,9 +127,8 @@ test_that("fits without a linear estimand or finite grid fall back", {
 })
 
 test_that("intervals are stretched to include the estimate", {
-  # only means 0 and 3 for data at 1.5: the coarse estimate misses the quarter-grid interval
-  set.seed(1)
-  fit <- suppressWarnings(zcurve(simulate_z(1000, 1.5, 1), bootstrap = FALSE, control = list(mu = c(0, 3))))
+  # scores around 3.65: the estimate on whole-number means misses the quarter-grid interval
+  fit <- suppressWarnings(zcurve(seq(3.35, 3.95, length.out = 100), bootstrap = FALSE))
   raw <- zcurve:::.zcurve_EM_profile(fit)
   est <- coef(fit)[c("ERR", "EDR")]
   expect_true(any(est < raw[, 1] | est > raw[, 2]))
@@ -137,6 +136,32 @@ test_that("intervals are stretched to include the estimate", {
   expect_equal(unname(tab[c("ERR", "EDR"), "l.CI"]), unname(pmin(raw[, 1], est)))
   expect_equal(unname(tab[c("ERR", "EDR"), "u.CI"]), unname(pmax(raw[, 2], est)))
   expect_true(all(tab[, "l.CI"] <= tab[, "Estimate"] & tab[, "Estimate"] <= tab[, "u.CI"]))
+})
+
+test_that("means set by the user define the interval model", {
+  set.seed(20)
+  z <- simulate_z(200, 1.5, 1)
+  for (mu in list(3:6, c(0, 1.1, 3), c(0, 1.5, 3), c(0, 3))) {
+    fit <- suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = mu)))
+    expect_silent(s <- summary(fit))
+    expect_equal(s$model$ci_type, "profile likelihood")
+    tab <- s$coefficients
+    expect_true(all(tab[, "l.CI"] <= tab[, "Estimate"] & tab[, "Estimate"] <= tab[, "u.CI"]))
+    # rates that no mixture of these means can have are not in the interval
+    rates <- cbind(ERR = rate_coef(mu)[, "ERR"], EDR = 1 / rate_coef(mu)[, "EDR"])
+    expect_true(all(tab[, "l.CI"] >= apply(rates, 2, min) - 1e-9))
+    direct <- zcurve:::.zcurve_EM_profile_RCpp(z, mu, stats::qnorm(.975), 6, rate_coef(mu),
+                                               stats::qchisq(.95, 1), 1e-6, 1000L)
+    expect_equal(unname(fit$profile_CI["ERR", ]), c(direct$lower[2], direct$upper[2]))
+    for (j in 1:2) for (side in c("lower", "upper")) {
+      drop <- direct$Q - loglik(z, direct[[paste0(side, "_weights")]][, j], mu = mu)
+      at_limit <- abs(direct[[side]][j] - range(rate_coef(mu)[, j])) < 1e-9
+      if (any(at_limit)) expect_lte(drop, stats::qchisq(.95, 1) / 2 + 1e-4)
+      else expect_equal(drop, stats::qchisq(.95, 1) / 2, tolerance = 1e-4)
+    }
+  }
+  fit$control$mu <- seq(0, 6, length.out = 61)  # too many means for the dense solve
+  expect_null(zcurve:::.zcurve_EM_profile(fit))
 })
 
 test_that("estimate helpers return profile intervals without a bootstrap", {
@@ -217,14 +242,9 @@ test_that("the profile falls back when the quarter grid does not refine the fit"
   z <- simulate_z(150, c(1, 3), c(.5, .5))
   # b = 3 drops the fitted means 4, 5 and 6 from the quarter grid
   expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 3))))$model$ci_type)
-  # a mean off the quarter grid
-  expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = c(0, 1.1, 3)))))$model$ci_type)
   # too many grid components for the dense solve
   expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 20))))$model$ci_type)
   expect_null(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(b = 1e10))))$model$ci_type)
-  # custom means on the quarter grid keep the profile
-  expect_equal(summary(suppressWarnings(zcurve(z, bootstrap = FALSE, control = list(mu = c(0, 1.5, 3)))))$model$ci_type,
-               "profile likelihood")
 })
 
 test_that("an invalid confidence level is rejected", {
